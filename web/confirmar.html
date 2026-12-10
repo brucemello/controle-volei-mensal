@@ -61,6 +61,7 @@
   }
   async function responder(vai) {
     el.querySelectorAll('button').forEach(b => b.disabled = true);
+    const bt = document.getElementById(vai ? 'bSim' : 'bNao'); bt.textContent = vai ? 'Confirmando…' : 'Enviando…';
     try { tela(await api({ acao: 'responderConvite', token, vai })); }
     catch (e) { alert('Não deu certo: ' + e.message); el.querySelectorAll('button').forEach(b => b.disabled = false); }
   }

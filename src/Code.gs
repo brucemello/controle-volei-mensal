@@ -6,14 +6,15 @@
  *   valor por fixo = (valor da quadra − total pago pelos avulsos no mês) ÷ nº de fixos ativos
  */
 
-const ABAS = { CONFIG: 'Config', JOG: 'Jogadores', AVU: 'Avulsos', COB: 'Cobrancas', CONV: 'Convites' };
+const ABAS = { CONFIG: 'Config', JOG: 'Jogadores', AVU: 'Avulsos', COB: 'Cobrancas', CONV: 'Convites', PRES: 'Presencas' };
 
 const CABECALHOS = {
   Config: ['Chave', 'Valor', 'Descrição'],
   Jogadores: ['ID', 'Nome', 'Telefone', 'Tipo', 'Ativo', 'Desde', 'Ate'],
   Avulsos: ['ID', 'Data', 'Ref', 'Nome', 'Telefone', 'Valor', 'Pago'],
   Cobrancas: ['ID', 'Ref', 'JogadorID', 'Nome', 'Telefone', 'Valor', 'Status', 'PagoEm'],
-  Convites: ['ID', 'Token', 'JogadorID', 'Nome', 'Telefone', 'Data', 'Ref', 'Valor', 'Status', 'RespondidoEm', 'AvulsoID']
+  Convites: ['ID', 'Token', 'JogadorID', 'Nome', 'Telefone', 'Data', 'Ref', 'Valor', 'Status', 'RespondidoEm', 'AvulsoID'],
+  Presencas: ['ID', 'Data', 'JogadorID', 'Nome', 'Tipo', 'Vai', 'Em', 'AvulsoID']
 };
 
 const CONFIG_PADRAO = [
@@ -28,7 +29,8 @@ const CONFIG_PADRAO = [
   ['emailsAcesso', '', 'Outros e-mails que podem entrar no app (separados por vírgula)'],
   ['local', 'Posto 011 - Planalto Paulista', 'Local do jogo (vai no convite)'],
   ['diaJogo', 'Domingo', 'Dia da semana do jogo'],
-  ['horario', '11h - 13h', 'Horário do jogo']
+  ['horario', '11h - 13h', 'Horário do jogo'],
+  ['diaEnvioLista', 'Quinta', 'Dia em que chega o lembrete para mandar a lista do jogo no grupo']
 ];
 
 // ============================== SETUP ==============================
@@ -249,7 +251,9 @@ function getPainel(ref) {
               c.avulsos.filter(a => a.Pago === 'SIM').reduce((s, a) => s + num_(a.Valor), 0),
     mensagemGrupo: montarMensagem_(ref),
     mensagemPendentes: montarMensagemPendentes_(ref),
-    convites: ler_(ABAS.CONV).filter(x => x.Ref === ref).map(x => { delete x.Token; return x; })
+    convites: ler_(ABAS.CONV).filter(x => String(x.Data) >= fmtData_(new Date(Date.now() - 14 * 864e5), 'yyyy-MM-dd'))
+      .map(x => { delete x.Token; return x; }),
+    lista: resumoLista_(proximoJogo_())
   }));
 }
 
@@ -445,6 +449,18 @@ function rotinaDiaria() {
   const email = cfg.emailLembrete || Session.getEffectiveUser().getEmail();
   const urlApp = URL_PWA;
 
+  // 0) dia de mandar a lista do jogo no grupo
+  if (DIAS_[hoje.getDay()] === String(cfg.diaEnvioLista || '')) {
+    const dj = proximoJogo_(), msgL = mensagemLista_(dj);
+    MailApp.sendEmail({
+      to: email,
+      subject: `🏐 Lista do jogo – ${dataCurta_(dj)}`,
+      htmlBody: `<p>Toque para mandar a lista de presença no grupo:</p>` +
+        `<p><a href="https://wa.me/?text=${encodeURIComponent(msgL)}" style="background:#25D366;color:#fff;padding:12px 18px;border-radius:8px;text-decoration:none;font-weight:bold">📲 Enviar no grupo</a></p>` +
+        `<pre style="background:#f1f5f9;padding:12px;border-radius:8px;white-space:pre-wrap">${msgL}</pre>`
+    });
+  }
+
   // 1) 3 dias antes: gera a cobrança e te avisa com a mensagem pronta
   if (dia === cfg.diaVencimento - cfg.diasAntes) {
     gerarCobranca(ref);
@@ -542,5 +558,108 @@ function responderConvite_(token, vai) {
       } catch (e) { }
     }
     return verConvite_(token);
+  } finally { lock.releaseLock(); }
+}
+
+// ============================== LISTA DO JOGO (Vou / Não vou) ==============================
+
+const DIAS_ = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
+
+/** Próximo dia de jogo (hoje, se hoje é dia de jogo). */
+function proximoJogo_() {
+  const alvo = Math.max(0, DIAS_.indexOf(getConfig().diaJogo || 'Domingo'));
+  const d = new Date(); d.setDate(d.getDate() + ((alvo - d.getDay() + 7) % 7));
+  return fmtData_(d, 'yyyy-MM-dd');
+}
+
+function chaveLista_(data) {
+  const props = PropertiesService.getScriptProperties();
+  let seg = props.getProperty('SEGREDO_LISTA');
+  if (!seg) { seg = Utilities.getUuid(); props.setProperty('SEGREDO_LISTA', seg); }
+  return hash_(seg + '|' + data).slice(0, 12);
+}
+
+function linkLista_(data) { return URL_PWA + 'lista.html?d=' + data + '&k=' + chaveLista_(data); }
+
+function validaLista_(data, k) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(data || '')) || String(k || '') !== chaveLista_(data)) throw new Error('Link da lista inválido.');
+}
+
+function dataCurta_(data) {
+  const [a, m, d] = String(data).split('-').map(Number);
+  return DIAS_[new Date(a, m - 1, d).getDay()] + ' – ' + String(d).padStart(2, '0') + '/' + String(m).padStart(2, '0');
+}
+
+function mensagemLista_(data) {
+  const cfg = getConfig();
+  return [
+    `🏐 *${cfg.nomeGrupo || 'Vôlei'} ${dataCurta_(data)}*`,
+    `⏰ ${cfg.horario}`,
+    `📍 ${cfg.local}`,
+    '',
+    'Quem vai? Responde aqui 👇',
+    linkLista_(data),
+    '',
+    '✅ Vou   ❌ Não vou'
+  ].join('\n');
+}
+
+function resumoLista_(data) {
+  const resp = ler_(ABAS.PRES).filter(x => x.Data === data);
+  return {
+    data: data, titulo: dataCurta_(data), link: linkLista_(data), mensagem: mensagemLista_(data),
+    vao: resp.filter(x => x.Vai === 'SIM').map(x => ({ nome: x.Nome, tipo: x.Tipo })),
+    naoVao: resp.filter(x => x.Vai !== 'SIM').map(x => ({ nome: x.Nome, tipo: x.Tipo }))
+  };
+}
+
+/** Público (página da lista): jogo, quem pode responder e quem já respondeu. Sem telefones. */
+function verLista_(data, k) {
+  validaLista_(data, k);
+  const cfg = getConfig(), ref = refDaData_(data);
+  const jogs = ler_(ABAS.JOG).filter(j => String(j.Ativo).toUpperCase() !== 'NAO')
+    .map(j => ({ id: j.ID, nome: j.Nome, tipo: fixoNoMes_(j, ref) ? 'Fixo' : 'Avulso' }))
+    .sort((a, b) => (a.tipo === 'Fixo' ? 0 : 1) - (b.tipo === 'Fixo' ? 0 : 1) || a.nome.localeCompare(b.nome));
+  const r = resumoLista_(data);
+  return { data: data, titulo: r.titulo, local: cfg.local, horario: cfg.horario, valor: cfg.valorAvulsoPadrao,
+    pix: cfg.chavePix, grupo: cfg.nomeGrupo, jogadores: jogs, vao: r.vao, naoVao: r.naoVao };
+}
+
+/** Público: responde Vou/Não vou. Avulso (ou nome novo) que vai → entra como avulso do dia. */
+function responderLista_(data, k, jogadorId, nome, vai) {
+  validaLista_(data, k);
+  const lock = LockService.getScriptLock(); lock.waitLock(10000);
+  try {
+    const ref = refDaData_(data);
+    let j = jogadorId ? ler_(ABAS.JOG).find(x => x.ID === jogadorId) : null;
+    nome = String(nome || '').trim().slice(0, 60);
+    if (!j && nome) j = ler_(ABAS.JOG).find(x => String(x.Nome).trim().toLowerCase() === nome.toLowerCase());
+    if (!j) {
+      if (!nome) throw new Error('Escolha seu nome.');
+      j = { ID: novoId_(), Nome: nome, Telefone: '', Tipo: 'Avulso', Ativo: 'SIM', Desde: '', Ate: '' };
+      escreverLinha_(ABAS.JOG, j);
+    }
+    const fixo = fixoNoMes_(j, ref);
+    let p = ler_(ABAS.PRES).find(x => x.Data === data && x.JogadorID === j.ID);
+    if (!p) p = { ID: novoId_(), Data: data, JogadorID: j.ID, Nome: j.Nome, Tipo: fixo ? 'Fixo' : 'Avulso', Vai: '', Em: '', AvulsoID: '' };
+    p.Vai = vai ? 'SIM' : 'NAO';
+    p.Em = fmtData_(new Date(), 'yyyy-MM-dd HH:mm');
+    let mudouAvulso = false;
+    if (!fixo && vai && !p.AvulsoID) {
+      // já lançado por convite confirmado para o mesmo dia? então não duplica
+      const ja = ler_(ABAS.AVU).find(a => a.Data === data && String(a.Nome).trim().toLowerCase() === String(j.Nome).trim().toLowerCase());
+      if (ja) p.AvulsoID = ja.ID;
+      else {
+        p.AvulsoID = novoId_(); mudouAvulso = true;
+        escreverLinha_(ABAS.AVU, { ID: p.AvulsoID, Data: data, Ref: ref, Nome: j.Nome, Telefone: j.Telefone || '', Valor: getConfig().valorAvulsoPadrao, Pago: 'NAO' });
+      }
+    } else if (!vai && p.AvulsoID) {
+      apagarLinha_(ABAS.AVU, p.AvulsoID); p.AvulsoID = ''; mudouAvulso = true;
+    }
+    escreverLinha_(ABAS.PRES, p);
+    if (mudouAvulso && ler_(ABAS.COB).some(x => x.Ref === ref)) gerarCobranca(ref);
+    const out = verLista_(data, k);
+    out.eu = j.ID;
+    return out;
   } finally { lock.releaseLock(); }
 }

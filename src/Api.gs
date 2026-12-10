@@ -29,6 +29,8 @@ function rotear_(req) {
   // páginas de confirmação de convite (públicas, só com o token do convite)
   if (req.acao === 'verConvite') return verConvite_(req.token);
   if (req.acao === 'responderConvite') return responderConvite_(req.token, req.vai === true);
+  if (req.acao === 'verLista') return verLista_(req.d, req.k);
+  if (req.acao === 'responderLista') return responderLista_(req.d, req.k, req.id, req.nome, req.vai === true);
   const ACOES_ = {
     getPainel: getPainel, salvarJogador: salvarJogador, salvarJogadores: salvarJogadores, removerJogador: removerJogador,
     lancarAvulso: lancarAvulso, lancarAvulsos: lancarAvulsos, criarConvite: criarConvite, removerConvite: removerConvite, alternarAvulsoPago: alternarAvulsoPago, removerAvulso: removerAvulso,

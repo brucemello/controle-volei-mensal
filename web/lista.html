@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>🏐 Lista do vôlei</title>
+<link rel="icon" href="icons/favicon.png">
+<meta name="theme-color" content="#0f172a">
+<meta property="og:title" content="🏐 Lista do vôlei – quem vai?">
+<meta property="og:description" content="Toque e responda: Vou / Não vou">
+<meta property="og:image" content="https://brucemello.github.io/controle-volei-mensal/icons/icon-512.png">
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;background:#0f172a;color:#e2e8f0;font-family:-apple-system,system-ui,Segoe UI,Roboto,sans-serif;padding:20px 16px calc(24px + env(safe-area-inset-bottom))}
+  .card{max-width:440px;margin:0 auto 14px;background:#1e293b;border:1px solid #334155;border-radius:18px;padding:18px}
+  h1{font-size:22px;margin:4px 0}
+  .sub{color:#94a3b8;margin:2px 0}
+  h3{margin:0 0 10px;font-size:15px}
+  .chips{display:flex;flex-wrap:wrap;gap:8px}
+  .chip{border:1px solid #334155;background:#0f172a;color:#e2e8f0;border-radius:999px;padding:10px 14px;font-size:15px}
+  .chip.on{background:#f59e0b;border-color:#f59e0b;color:#111;font-weight:700}
+  input{width:100%;background:#0f172a;border:1px solid #334155;color:#e2e8f0;border-radius:12px;padding:12px;font-size:16px;margin-top:10px}
+  .btns{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+  .btn{border:0;border-radius:14px;padding:16px;font-size:18px;font-weight:700}
+  .sim{background:#22c55e;color:#fff}.nao{background:#334155;color:#e2e8f0}
+  button:disabled{opacity:.55}
+  .ok{color:#22c55e}.no{color:#f97316}
+  .tag{font-size:11px;padding:2px 7px;border-radius:6px;background:#334155;color:#94a3b8;margin-left:4px}
+  .msg{text-align:center;margin-top:12px;font-weight:700}
+  li{margin:4px 0}
+  ul{padding-left:20px;margin:6px 0}
+</style>
+</head>
+<body>
+<div id="app"><div class="card" style="text-align:center"><div style="font-size:48px">🏐</div><p class="sub">Carregando…</p></div></div>
+<script src="config.js"></script>
+<script>
+(function () {
+  const qs = new URLSearchParams(location.search), d = qs.get('d') || '', k = qs.get('k') || '';
+  const app = document.getElementById('app');
+  const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const brl = v => 'R$ ' + Number(v || 0).toFixed(2).replace('.', ',');
+  const LS = { get: x => { try { return localStorage.getItem(x); } catch (e) { return null; } }, set: (x, v) => { try { localStorage.setItem(x, v); } catch (e) { } } };
+  let L = null, sel = LS.get('volei_eu') || '', msg = '';
+  async function api(body) {
+    const r = await fetch(window.API_URL + '?q=' + encodeURIComponent(JSON.stringify(body)), { redirect: 'follow' });
+    const j = await r.json(); if (!j.ok) throw new Error(j.erro); return j.r;
+  }
+  function minhaResposta() {
+    const eu = L.jogadores.find(j => j.id === sel); if (!eu) return null;
+    if (L.vao.some(x => x.nome === eu.nome)) return 'SIM';
+    if (L.naoVao.some(x => x.nome === eu.nome)) return 'NAO';
+    return null;
+  }
+  function tela() {
+    if (!L.jogadores.some(j => j.id === sel)) sel = '';
+    const r = minhaResposta();
+    const lista = a => a.length ? '<ul>' + a.map(x => `<li>${esc(x.nome)}${x.tipo === 'Avulso' ? '<span class="tag">avulso</span>' : ''}</li>`).join('') + '</ul>' : '<p class="sub">–</p>';
+    app.innerHTML = `
+      <div class="card"><div style="font-size:40px">🏐</div><h1>${esc(L.grupo || 'Vôlei')} · ${esc(L.titulo)}</h1>
+        <p class="sub">⏰ ${esc(L.horario)} · 📍 ${esc(L.local)}</p>
+        <p class="sub">Avulso: ${brl(L.valor)}${L.pix ? ' · PIX ' + esc(L.pix) : ''}</p></div>
+      <div class="card"><h3>1. Quem é você?</h3>
+        <div class="chips">${L.jogadores.map(j => `<button class="chip ${sel === j.id ? 'on' : ''}" data-id="${j.id}">${esc(j.nome)}</button>`).join('')}</div>
+        <input id="novo" placeholder="Não está na lista? Digite seu nome" value="">
+        <h3 style="margin-top:16px">2. Vai jogar?</h3>
+        <div class="btns"><button class="btn sim" id="bSim" ${r === 'SIM' ? 'disabled' : ''}>✅ Vou</button><button class="btn nao" id="bNao" ${r === 'NAO' ? 'disabled' : ''}>❌ Não vou</button></div>
+        ${msg ? `<div class="msg">${msg}</div>` : ''}</div>
+      <div class="card"><h3 class="ok">✅ Vão (${L.vao.length})</h3>${lista(L.vao)}
+        <h3 class="no" style="margin-top:12px">❌ Não vão (${L.naoVao.length})</h3>${lista(L.naoVao)}</div>`;
+    app.querySelectorAll('.chip').forEach(b => b.onclick = () => { sel = b.dataset.id; LS.set('volei_eu', sel); msg = ''; tela(); });
+    document.getElementById('novo').oninput = e => { if (e.target.value) { sel = ''; app.querySelectorAll('.chip.on').forEach(c => c.classList.remove('on')); } };
+    document.getElementById('bSim').onclick = () => responder(true);
+    document.getElementById('bNao').onclick = () => responder(false);
+  }
+  async function responder(vai) {
+    const nome = document.getElementById('novo').value.trim();
+    if (!sel && !nome) { alert('Toque no seu nome (ou digite).'); return; }
+    const b = document.getElementById(vai ? 'bSim' : 'bNao'); b.disabled = true; b.textContent = 'Enviando…';
+    try {
+      L = await api({ acao: 'responderLista', d, k, id: sel, nome, vai });
+      sel = L.eu; LS.set('volei_eu', sel);
+      msg = vai ? '<span class="ok">Presença confirmada! 🙌</span>' : '<span class="no">Beleza, fica pra próxima 👋</span>';
+      tela();
+    } catch (e) { alert('Não deu certo: ' + e.message); tela(); }
+  }
+  if (!d || !k) { app.innerHTML = '<div class="card"><p>Link inválido.</p></div>'; return; }
+  api({ acao: 'verLista', d, k }).then(r => { L = r; tela(); }, e => { app.innerHTML = '<div class="card"><p>' + esc(e.message) + '</p></div>'; });
+})();
+</script>
+</body>
+</html>

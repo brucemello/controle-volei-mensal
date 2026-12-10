@@ -1,0 +1,354 @@
+/**
+ * 🏐 Vôlei – Cobrança Mensal
+ * Base: Google Planilha | Interface: Web App (celular) | Rotina diária automática
+ *
+ * Como funciona o cálculo:
+ *   valor por fixo = (valor da quadra − total pago pelos avulsos no mês) ÷ nº de fixos ativos
+ */
+
+const ABAS = { CONFIG: 'Config', JOG: 'Jogadores', AVU: 'Avulsos', COB: 'Cobrancas' };
+
+const CABECALHOS = {
+  Config: ['Chave', 'Valor', 'Descrição'],
+  Jogadores: ['ID', 'Nome', 'Telefone', 'Tipo', 'Ativo'],
+  Avulsos: ['ID', 'Data', 'Ref', 'Nome', 'Telefone', 'Valor', 'Pago'],
+  Cobrancas: ['ID', 'Ref', 'JogadorID', 'Nome', 'Telefone', 'Valor', 'Status', 'PagoEm']
+};
+
+const CONFIG_PADRAO = [
+  ['valorQuadra', 700, 'Valor mensal da quadra (R$)'],
+  ['diaVencimento', 12, 'Dia do vencimento'],
+  ['diasAntes', 3, 'Quantos dias antes do vencimento a cobrança é gerada'],
+  ['chavePix', '', 'Chave PIX que vai na mensagem'],
+  ['nomeGrupo', 'Vôlei', 'Nome do grupo'],
+  ['valorAvulsoPadrao', 30, 'Valor sugerido por avulso (R$)'],
+  ['arredondar', 'SIM', 'Arredondar valor por fixo para cima (SIM/NAO)'],
+  ['emailLembrete', '', 'E-mail que recebe os lembretes (vazio = o seu)']
+];
+
+// ============================== SETUP ==============================
+
+/** Rode UMA vez pelo editor: cria as abas, a config padrão e o gatilho diário. */
+function setup() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  PropertiesService.getScriptProperties().setProperty('SS_ID', ss.getId());
+
+  Object.keys(CABECALHOS).forEach(nome => {
+    let aba = ss.getSheetByName(nome);
+    if (!aba) aba = ss.insertSheet(nome);
+    const cab = CABECALHOS[nome];
+    aba.getRange(1, 1, 1, cab.length).setValues([cab]).setFontWeight('bold').setBackground('#1e293b').setFontColor('#fff');
+    aba.setFrozenRows(1);
+    aba.getRange('A:Z').setNumberFormat('@'); // tudo como texto (evita "2026-12" virar data)
+  });
+
+  const cfg = ss.getSheetByName(ABAS.CONFIG);
+  if (cfg.getLastRow() < 2) cfg.getRange(2, 1, CONFIG_PADRAO.length, 3).setValues(CONFIG_PADRAO);
+
+  const padrao = ss.getSheetByName('Página1') || ss.getSheetByName('Sheet1');
+  if (padrao && ss.getSheets().length > 1) ss.deleteSheet(padrao);
+
+  criarGatilho();
+  Logger.log('✅ Setup concluído. Agora: Implantar > Nova implantação > App da Web.');
+}
+
+function criarGatilho() {
+  ScriptApp.getProjectTriggers()
+    .filter(t => t.getHandlerFunction() === 'rotinaDiaria')
+    .forEach(t => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('rotinaDiaria').timeBased().everyDays(1).atHour(9).create();
+}
+
+// ============================== WEB APP ==============================
+
+function doGet() {
+  return HtmlService.createHtmlOutputFromFile('Index')
+    .setTitle('🏐 Vôlei – Cobrança')
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1, maximum-scale=1')
+    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+}
+
+// ============================== HELPERS ==============================
+
+function ss_() {
+  const id = PropertiesService.getScriptProperties().getProperty('SS_ID');
+  return id ? SpreadsheetApp.openById(id) : SpreadsheetApp.getActiveSpreadsheet();
+}
+
+function tz_() { return Session.getScriptTimeZone() || 'America/Sao_Paulo'; }
+
+function fmtData_(d, p) { return Utilities.formatDate(d, tz_(), p); }
+
+function normaliza_(v, coluna) {
+  if (v instanceof Date) return coluna === 'Ref' ? fmtData_(v, 'yyyy-MM') : fmtData_(v, 'yyyy-MM-dd');
+  return v;
+}
+
+function ler_(nomeAba) {
+  const aba = ss_().getSheetByName(nomeAba);
+  const vals = aba.getDataRange().getValues();
+  const cab = vals.shift();
+  return vals
+    .map((linha, i) => {
+      const o = { _linha: i + 2 };
+      cab.forEach((c, j) => (o[c] = normaliza_(linha[j], c)));
+      return o;
+    })
+    .filter(o => o.ID !== '' && o.ID !== undefined);
+}
+
+function escreverLinha_(nomeAba, obj) {
+  const aba = ss_().getSheetByName(nomeAba);
+  const cab = CABECALHOS[nomeAba];
+  const linha = cab.map(c => (obj[c] === undefined ? '' : String(obj[c])));
+  if (obj._linha) aba.getRange(obj._linha, 1, 1, cab.length).setValues([linha]);
+  else aba.appendRow(linha);
+}
+
+function apagarLinha_(nomeAba, id) {
+  const item = ler_(nomeAba).find(o => String(o.ID) === String(id));
+  if (item) ss_().getSheetByName(nomeAba).deleteRow(item._linha);
+}
+
+function novoId_() { return Utilities.getUuid().slice(0, 8); }
+
+function num_(v) {
+  if (typeof v === 'number') return v;
+  return Number(String(v || '0').replace(/[^\d,.-]/g, '').replace(/\.(?=\d{3})/g, '').replace(',', '.')) || 0;
+}
+
+function brl_(v) { return 'R$ ' + num_(v).toFixed(2).replace('.', ','); }
+
+function getConfig() {
+  const cfg = {};
+  CONFIG_PADRAO.forEach(([k, v]) => (cfg[k] = v));
+  const aba = ss_().getSheetByName(ABAS.CONFIG);
+  aba.getDataRange().getValues().slice(1).forEach(([k, v]) => { if (k) cfg[k] = v; });
+  cfg.valorQuadra = num_(cfg.valorQuadra);
+  cfg.diaVencimento = parseInt(cfg.diaVencimento, 10) || 12;
+  cfg.diasAntes = parseInt(cfg.diasAntes, 10) || 3;
+  cfg.valorAvulsoPadrao = num_(cfg.valorAvulsoPadrao);
+  cfg.arredondar = String(cfg.arredondar).toUpperCase().startsWith('S');
+  return cfg;
+}
+
+function salvarConfig(novo) {
+  const aba = ss_().getSheetByName(ABAS.CONFIG);
+  const vals = aba.getDataRange().getValues();
+  Object.keys(novo).forEach(k => {
+    const i = vals.findIndex(l => l[0] === k);
+    if (i > 0) aba.getRange(i + 1, 2).setValue(String(novo[k]));
+    else aba.appendRow([k, String(novo[k]), '']);
+  });
+  return getConfig();
+}
+
+/** Mês de referência "aberto": até o dia do vencimento é o mês atual, depois passa para o próximo. */
+function refAtual_() {
+  const cfg = getConfig();
+  const hoje = new Date();
+  const d = new Date(hoje.getFullYear(), hoje.getMonth() + (hoje.getDate() > cfg.diaVencimento ? 1 : 0), 1);
+  return fmtData_(d, 'yyyy-MM');
+}
+
+function nomeMes_(ref) {
+  const [a, m] = ref.split('-').map(Number);
+  const meses = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+  return meses[m - 1] + '/' + a;
+}
+
+function vencimentoTexto_(ref, cfg) {
+  const [a, m] = ref.split('-');
+  return String(cfg.diaVencimento).padStart(2, '0') + '/' + m + '/' + a;
+}
+
+// ============================== CÁLCULO ==============================
+
+function calcular_(ref) {
+  const cfg = getConfig();
+  const fixos = ler_(ABAS.JOG).filter(j => j.Tipo === 'Fixo' && String(j.Ativo).toUpperCase() !== 'NAO');
+  const avulsos = ler_(ABAS.AVU).filter(a => a.Ref === ref);
+  const totalAvulsos = avulsos.reduce((s, a) => s + num_(a.Valor), 0);
+  const restante = Math.max(0, cfg.valorQuadra - totalAvulsos);
+  let porFixo = fixos.length ? restante / fixos.length : 0;
+  porFixo = cfg.arredondar ? Math.ceil(porFixo) : Math.round(porFixo * 100) / 100;
+  const sobra = Math.max(0, porFixo * fixos.length + totalAvulsos - cfg.valorQuadra);
+  return { cfg, fixos, avulsos, totalAvulsos, restante, porFixo, sobra };
+}
+
+// ============================== API (chamada pelo app) ==============================
+
+function getPainel(ref) {
+  ref = ref || refAtual_();
+  const c = calcular_(ref);
+  const cobrancas = ler_(ABAS.COB).filter(x => x.Ref === ref);
+  const pagos = cobrancas.filter(x => x.Status === 'Pago');
+  return JSON.parse(JSON.stringify({
+    ref,
+    nomeMes: nomeMes_(ref),
+    vencimento: vencimentoTexto_(ref, c.cfg),
+    cfg: c.cfg,
+    jogadores: ler_(ABAS.JOG),
+    avulsos: c.avulsos,
+    cobrancas,
+    gerada: cobrancas.length > 0,
+    totalAvulsos: c.totalAvulsos,
+    porFixo: c.porFixo,
+    restante: c.restante,
+    sobra: c.sobra,
+    qtdFixos: c.fixos.length,
+    recebido: pagos.reduce((s, x) => s + num_(x.Valor), 0) +
+              c.avulsos.filter(a => a.Pago === 'SIM').reduce((s, a) => s + num_(a.Valor), 0),
+    mensagemGrupo: montarMensagem_(ref)
+  }));
+}
+
+function salvarJogador(j) {
+  const existente = j.ID ? ler_(ABAS.JOG).find(x => x.ID === j.ID) : null;
+  escreverLinha_(ABAS.JOG, {
+    _linha: existente ? existente._linha : null,
+    ID: j.ID || novoId_(),
+    Nome: j.Nome.trim(),
+    Telefone: String(j.Telefone || '').replace(/\D/g, ''),
+    Tipo: j.Tipo || 'Fixo',
+    Ativo: j.Ativo || 'SIM'
+  });
+  return getPainel(j.ref);
+}
+
+function removerJogador(id, ref) { apagarLinha_(ABAS.JOG, id); return getPainel(ref); }
+
+function lancarAvulso(a) {
+  escreverLinha_(ABAS.AVU, {
+    ID: novoId_(),
+    Data: a.Data || fmtData_(new Date(), 'yyyy-MM-dd'),
+    Ref: a.Ref || refAtual_(),
+    Nome: a.Nome.trim(),
+    Telefone: String(a.Telefone || '').replace(/\D/g, ''),
+    Valor: num_(a.Valor),
+    Pago: a.Pago || 'NAO'
+  });
+  if (ler_(ABAS.COB).some(x => x.Ref === (a.Ref || refAtual_()))) gerarCobranca(a.Ref);
+  return getPainel(a.Ref);
+}
+
+function alternarAvulsoPago(id, ref) {
+  const a = ler_(ABAS.AVU).find(x => x.ID === id);
+  if (a) { a.Pago = a.Pago === 'SIM' ? 'NAO' : 'SIM'; escreverLinha_(ABAS.AVU, a); }
+  return getPainel(ref);
+}
+
+function removerAvulso(id, ref) {
+  apagarLinha_(ABAS.AVU, id);
+  if (ler_(ABAS.COB).some(x => x.Ref === ref)) gerarCobranca(ref);
+  return getPainel(ref);
+}
+
+/** Cria/atualiza as cobranças do mês para todos os fixos ativos (não mexe em quem já pagou). */
+function gerarCobranca(ref) {
+  ref = ref || refAtual_();
+  const c = calcular_(ref);
+  const existentes = ler_(ABAS.COB).filter(x => x.Ref === ref);
+  c.fixos.forEach(f => {
+    const cob = existentes.find(x => x.JogadorID === f.ID);
+    if (!cob) {
+      escreverLinha_(ABAS.COB, { ID: novoId_(), Ref: ref, JogadorID: f.ID, Nome: f.Nome, Telefone: f.Telefone, Valor: c.porFixo, Status: 'Pendente', PagoEm: '' });
+    } else if (cob.Status !== 'Pago') {
+      cob.Valor = c.porFixo; cob.Nome = f.Nome; cob.Telefone = f.Telefone;
+      escreverLinha_(ABAS.COB, cob);
+    }
+  });
+  return getPainel(ref);
+}
+
+function alternarPago(idCobranca, ref) {
+  const cob = ler_(ABAS.COB).find(x => x.ID === idCobranca);
+  if (cob) {
+    const pago = cob.Status !== 'Pago';
+    cob.Status = pago ? 'Pago' : 'Pendente';
+    cob.PagoEm = pago ? fmtData_(new Date(), 'yyyy-MM-dd') : '';
+    escreverLinha_(ABAS.COB, cob);
+  }
+  return getPainel(ref);
+}
+
+// ============================== MENSAGENS ==============================
+
+function montarMensagem_(ref) {
+  const c = calcular_(ref);
+  const cobrancas = ler_(ABAS.COB).filter(x => x.Ref === ref);
+  const lista = cobrancas.length
+    ? cobrancas.map(x => (x.Status === 'Pago' ? '✅ ' : '⏳ ') + x.Nome)
+    : c.fixos.map(f => '⏳ ' + f.Nome);
+
+  const linhas = [
+    `🏐 *${c.cfg.nomeGrupo} – Mensalidade ${nomeMes_(ref)}*`,
+    '',
+    `🏟️ Quadra: ${brl_(c.cfg.valorQuadra)}`,
+    `🙋 Avulsos no mês: ${brl_(c.totalAvulsos)} (${c.avulsos.length})`,
+    `👥 Fixos: ${c.fixos.length}`,
+    '',
+    `💰 *Valor por pessoa: ${brl_(c.porFixo)}*`,
+    `📅 Vencimento: *${vencimentoTexto_(ref, c.cfg)}*`
+  ];
+  if (c.cfg.chavePix) linhas.push(`🔑 PIX: ${c.cfg.chavePix}`);
+  linhas.push('', '*Status:*', ...lista, '', 'Mandem o comprovante aqui no grupo 🙏');
+  return linhas.join('\n');
+}
+
+function mensagemIndividual(idCobranca) {
+  const cob = ler_(ABAS.COB).find(x => x.ID === idCobranca);
+  const cfg = getConfig();
+  const txt = [
+    `Fala, ${String(cob.Nome).split(' ')[0]}! 🏐`,
+    `Lembrete da mensalidade do vôlei de ${nomeMes_(cob.Ref)}: *${brl_(cob.Valor)}*`,
+    `Vencimento: ${vencimentoTexto_(cob.Ref, cfg)}`,
+    cfg.chavePix ? `PIX: ${cfg.chavePix}` : '',
+    'Valeu! 🙌'
+  ].filter(Boolean).join('\n');
+  return { telefone: cob.Telefone, texto: txt };
+}
+
+// ============================== ROTINA DIÁRIA (gatilho 9h) ==============================
+
+function rotinaDiaria() {
+  const cfg = getConfig();
+  const hoje = new Date();
+  const dia = hoje.getDate();
+  const ref = fmtData_(hoje, 'yyyy-MM');
+  const email = cfg.emailLembrete || Session.getEffectiveUser().getEmail();
+  const urlApp = ScriptApp.getService().getUrl() || '';
+
+  // 1) 3 dias antes: gera a cobrança e te avisa com a mensagem pronta
+  if (dia === cfg.diaVencimento - cfg.diasAntes) {
+    gerarCobranca(ref);
+    const msg = montarMensagem_(ref);
+    MailApp.sendEmail({
+      to: email,
+      subject: `🏐 Cobrança do vôlei pronta – ${nomeMes_(ref)}`,
+      htmlBody:
+        `<p>A cobrança de <b>${nomeMes_(ref)}</b> foi gerada. Toque no botão para mandar no grupo:</p>` +
+        `<p><a href="https://wa.me/?text=${encodeURIComponent(msg)}" style="background:#25D366;color:#fff;padding:12px 18px;border-radius:8px;text-decoration:none;font-weight:bold">📲 Enviar no WhatsApp</a></p>` +
+        `<pre style="background:#f1f5f9;padding:12px;border-radius:8px;white-space:pre-wrap">${msg}</pre>` +
+        (urlApp ? `<p><a href="${urlApp}">Abrir o app</a></p>` : '')
+    });
+  }
+
+  // 2) No vencimento e a cada 2 dias depois: lista quem ainda não pagou
+  const atraso = dia - cfg.diaVencimento;
+  if (atraso >= 0 && atraso % 2 === 0) {
+    const pend = ler_(ABAS.COB).filter(x => x.Ref === ref && x.Status !== 'Pago');
+    const avPend = ler_(ABAS.AVU).filter(a => a.Ref === ref && a.Pago !== 'SIM');
+    if (!pend.length && !avPend.length) return;
+    const itens = pend.map(p => {
+      const m = mensagemIndividual(p.ID);
+      const link = p.Telefone ? `https://wa.me/55${p.Telefone}?text=${encodeURIComponent(m.texto)}` : '';
+      return `<li>${p.Nome} – ${brl_(p.Valor)} ${link ? `<a href="${link}">cobrar no WhatsApp</a>` : ''}</li>`;
+    }).concat(avPend.map(a => `<li>${a.Nome} (avulso ${a.Data}) – ${brl_(a.Valor)}</li>`));
+    MailApp.sendEmail({
+      to: email,
+      subject: `⏳ Vôlei: ${pend.length + avPend.length} pagamento(s) pendente(s) – ${nomeMes_(ref)}`,
+      htmlBody: `<p>Ainda não pagaram:</p><ul>${itens.join('')}</ul>` + (urlApp ? `<p><a href="${urlApp}">Abrir o app e dar baixa</a></p>` : '')
+    });
+  }
+}

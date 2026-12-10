@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<style>
+  :root{--bg:#0f172a;--card:#1e293b;--line:#334155;--txt:#e2e8f0;--mut:#94a3b8;--pri:#f59e0b;--ok:#22c55e;--warn:#f97316;--wa:#25D366}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;font-family:-apple-system,system-ui,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--txt);padding-bottom:84px}
+  header{padding:18px 16px 8px;display:flex;align-items:center;justify-content:space-between}
+  header h1{font-size:20px;margin:0}
+  .mes{display:flex;align-items:center;gap:6px}
+  .mes button{background:var(--card);border:1px solid var(--line);color:var(--txt);border-radius:10px;width:36px;height:36px;font-size:18px}
+  .mes span{min-width:78px;text-align:center;font-weight:600}
+  main{padding:0 16px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin:12px 0}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .kpi small{color:var(--mut);font-size:12px;display:block}
+  .kpi b{font-size:20px}
+  .big{font-size:30px!important;color:var(--pri)}
+  .bar{height:8px;background:var(--line);border-radius:8px;overflow:hidden;margin-top:10px}
+  .bar i{display:block;height:100%;background:var(--ok)}
+  .row{display:flex;align-items:center;justify-content:space-between;padding:11px 0;border-bottom:1px solid var(--line);gap:8px}
+  .row:last-child{border-bottom:0}
+  .row .n{flex:1;min-width:0}
+  .row .n div{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .row .n small{color:var(--mut)}
+  .pill{border:0;border-radius:999px;padding:7px 12px;font-weight:700;font-size:13px}
+  .pago{background:rgba(34,197,94,.15);color:var(--ok)}
+  .pend{background:rgba(249,115,22,.15);color:var(--warn)}
+  .ico{background:none;border:0;font-size:20px;padding:4px}
+  .btn{width:100%;border:0;border-radius:12px;padding:14px;font-size:16px;font-weight:700;margin-top:8px}
+  .btn.pri{background:var(--pri);color:#111}
+  .btn.wa{background:var(--wa);color:#fff}
+  .btn.sec{background:transparent;border:1px solid var(--line);color:var(--txt)}
+  input,select{width:100%;background:var(--bg);border:1px solid var(--line);color:var(--txt);border-radius:10px;padding:12px;font-size:16px;margin:5px 0}
+  label{font-size:12px;color:var(--mut)}
+  h3{margin:4px 0 8px;font-size:15px}
+  nav{position:fixed;bottom:0;left:0;right:0;background:var(--card);border-top:1px solid var(--line);display:flex;padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
+  nav button{flex:1;background:none;border:0;color:var(--mut);font-size:11px;padding:6px 0}
+  nav button b{display:block;font-size:22px}
+  nav button.on{color:var(--pri)}
+  .tab{display:none}.tab.on{display:block}
+  pre{white-space:pre-wrap;background:var(--bg);border-radius:10px;padding:12px;font-size:13px;margin:0;max-height:260px;overflow:auto}
+  .toast{position:fixed;top:14px;left:50%;transform:translateX(-50%);background:#111;color:#fff;padding:10px 16px;border-radius:10px;opacity:0;transition:.3s;z-index:9;font-size:14px}
+  .toast.on{opacity:1}
+  .load{position:fixed;inset:0;background:rgba(15,23,42,.6);display:none;align-items:center;justify-content:center;font-size:30px;z-index:8}
+  .load.on{display:flex}
+  .vazio{color:var(--mut);text-align:center;padding:14px 0}
+  .tag{font-size:11px;padding:2px 8px;border-radius:6px;background:var(--line);color:var(--mut);margin-left:6px}
+</style>
+</head>
+<body>
+<header>
+  <h1>🏐 Vôlei</h1>
+  <div class="mes"><button onclick="mudaMes(-1)">‹</button><span id="mesNome">…</span><button onclick="mudaMes(1)">›</button></div>
+</header>
+
+<main>
+  <!-- ============ MÊS ============ -->
+  <section class="tab on" id="t-mes">
+    <div class="card">
+      <div class="kpi"><small>Valor por fixo</small><b class="big" id="kPorFixo">–</b></div>
+      <div class="grid" style="margin-top:12px">
+        <div class="kpi"><small>Quadra</small><b id="kQuadra">–</b></div>
+        <div class="kpi"><small>Avulsos no mês</small><b id="kAvulsos">–</b></div>
+        <div class="kpi"><small>Fixos</small><b id="kFixos">–</b></div>
+        <div class="kpi"><small>Vencimento</small><b id="kVenc">–</b></div>
+      </div>
+      <div class="bar"><i id="barra" style="width:0"></i></div>
+      <small style="color:var(--mut)" id="kRecebido"></small>
+    </div>
+
+    <div class="card">
+      <h3>Cobranças</h3>
+      <div id="listaCob"></div>
+      <button class="btn pri" onclick="gerar()" id="btnGerar">Gerar cobrança do mês</button>
+    </div>
+
+    <div class="card">
+      <h3>Mensagem para o grupo</h3>
+      <pre id="msg"></pre>
+      <button class="btn wa" onclick="enviarGrupo()">📲 Enviar no WhatsApp</button>
+      <button class="btn sec" onclick="copiar()">Copiar mensagem</button>
+    </div>
+  </section>
+
+  <!-- ============ AVULSOS ============ -->
+  <section class="tab" id="t-avu">
+    <div class="card">
+      <h3>Lançar avulso</h3>
+      <label>Nome</label><input id="aNome" list="dlAvulsos" placeholder="Quem jogou">
+      <datalist id="dlAvulsos"></datalist>
+      <div class="grid">
+        <div><label>Data</label><input id="aData" type="date"></div>
+        <div><label>Valor (R$)</label><input id="aValor" type="number" inputmode="decimal" step="0.01"></div>
+      </div>
+      <label>Já pagou?</label>
+      <select id="aPago"><option value="NAO">Não</option><option value="SIM">Sim</option></select>
+      <button class="btn pri" onclick="lancarAvulso()">Lançar</button>
+    </div>
+    <div class="card"><h3>Avulsos de <span class="mesTxt"></span></h3><div id="listaAvu"></div></div>
+  </section>
+
+  <!-- ============ JOGADORES ============ -->
+  <section class="tab" id="t-jog">
+    <div class="card">
+      <h3 id="jTitulo">Novo jogador</h3>
+      <input type="hidden" id="jId">
+      <label>Nome</label><input id="jNome">
+      <label>WhatsApp (com DDD)</label><input id="jTel" inputmode="tel" placeholder="11999998888">
+      <div class="grid">
+        <div><label>Tipo</label><select id="jTipo"><option>Fixo</option><option>Avulso</option></select></div>
+        <div><label>Ativo</label><select id="jAtivo"><option value="SIM">Sim</option><option value="NAO">Não</option></select></div>
+      </div>
+      <button class="btn pri" onclick="salvarJogador()">Salvar</button>
+      <button class="btn sec" onclick="limparJog()">Limpar</button>
+    </div>
+    <div class="card"><h3>Jogadores</h3><div id="listaJog"></div></div>
+  </section>
+
+  <!-- ============ CONFIG ============ -->
+  <section class="tab" id="t-cfg">
+    <div class="card">
+      <h3>Configurações</h3>
+      <label>Nome do grupo</label><input id="cNomeGrupo">
+      <div class="grid">
+        <div><label>Valor da quadra (R$)</label><input id="cValorQuadra" type="number" inputmode="decimal"></div>
+        <div><label>Dia do vencimento</label><input id="cDiaVencimento" type="number"></div>
+        <div><label>Gerar X dias antes</label><input id="cDiasAntes" type="number"></div>
+        <div><label>Valor avulso padrão</label><input id="cValorAvulsoPadrao" type="number" inputmode="decimal"></div>
+      </div>
+      <label>Chave PIX</label><input id="cChavePix">
+      <label>Arredondar valor por fixo para cima</label>
+      <select id="cArredondar"><option value="SIM">Sim</option><option value="NAO">Não</option></select>
+      <label>E-mail dos lembretes (vazio = o seu)</label><input id="cEmailLembrete" type="email">
+      <button class="btn pri" onclick="salvarCfg()">Salvar</button>
+    </div>
+  </section>
+</main>
+
+<nav>
+  <button class="on" data-t="mes" onclick="aba('mes')"><b>💰</b>Mês</button>
+  <button data-t="avu" onclick="aba('avu')"><b>🙋</b>Avulsos</button>
+  <button data-t="jog" onclick="aba('jog')"><b>👥</b>Jogadores</button>
+  <button data-t="cfg" onclick="aba('cfg')"><b>⚙️</b>Config</button>
+</nav>
+
+<div class="toast" id="toast"></div>
+<div class="load" id="load">🏐</div>
+
+<script>
+let D = null, REF = null;
+const $ = id => document.getElementById(id);
+const brl = v => 'R$ ' + Number(v || 0).toFixed(2).replace('.', ',');
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+function api(fn, ...args) {
+  $('load').classList.add('on');
+  return new Promise((ok, err) => {
+    google.script.run
+      .withSuccessHandler(r => { $('load').classList.remove('on'); ok(r); })
+      .withFailureHandler(e => { $('load').classList.remove('on'); toast('Erro: ' + e.message); err(e); })[fn](...args);
+  });
+}
+function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('on'); setTimeout(() => el.classList.remove('on'), 2200); }
+function aba(t) {
+  document.querySelectorAll('.tab').forEach(s => s.classList.toggle('on', s.id === 't-' + t));
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
+  window.scrollTo(0, 0);
+}
+function mudaMes(d) {
+  const [a, m] = REF.split('-').map(Number);
+  const dt = new Date(a, m - 1 + d, 1);
+  carregar(dt.getFullYear() + '-' + String(dt.getMonth() + 1).padStart(2, '0'));
+}
+async function carregar(ref) { render(await api('getPainel', ref || null)); }
+
+function render(d) {
+  D = d; REF = d.ref;
+  $('mesNome').textContent = d.nomeMes;
+  document.querySelectorAll('.mesTxt').forEach(e => e.textContent = d.nomeMes);
+  $('kPorFixo').textContent = brl(d.porFixo);
+  $('kQuadra').textContent = brl(d.cfg.valorQuadra);
+  $('kAvulsos').textContent = brl(d.totalAvulsos);
+  $('kFixos').textContent = d.qtdFixos;
+  $('kVenc').textContent = d.vencimento.slice(0, 5);
+  const pct = Math.min(100, d.cfg.valorQuadra ? d.recebido / d.cfg.valorQuadra * 100 : 0);
+  $('barra').style.width = pct + '%';
+  $('kRecebido').textContent = `Recebido ${brl(d.recebido)} de ${brl(d.cfg.valorQuadra)}` + (d.sobra > 0 ? ` · sobra p/ caixa ${brl(d.sobra)}` : '');
+  $('msg').textContent = d.mensagemGrupo;
+  $('btnGerar').textContent = d.gerada ? '🔄 Recalcular cobrança' : 'Gerar cobrança do mês';
+
+  // cobranças
+  $('listaCob').innerHTML = d.cobrancas.length ? d.cobrancas.map(c => `
+    <div class="row">
+      <div class="n"><div>${esc(c.Nome)}</div><small>${brl(c.Valor)}${c.PagoEm ? ' · pago ' + c.PagoEm.split('-').reverse().join('/') : ''}</small></div>
+      ${c.Status !== 'Pago' && c.Telefone ? `<button class="ico" onclick="cobrar('${c.ID}')">💬</button>` : ''}
+      <button class="pill ${c.Status === 'Pago' ? 'pago' : 'pend'}" onclick="togglePago('${c.ID}')">${c.Status === 'Pago' ? '✅ Pago' : '⏳ Pendente'}</button>
+    </div>`).join('') : '<div class="vazio">Cobrança ainda não gerada. Ela é gerada sozinha 3 dias antes do vencimento, ou toque abaixo.</div>';
+
+  // avulsos
+  $('listaAvu').innerHTML = d.avulsos.length ? d.avulsos.map(a => `
+    <div class="row">
+      <div class="n"><div>${esc(a.Nome)}</div><small>${String(a.Data).split('-').reverse().join('/')} · ${brl(a.Valor)}</small></div>
+      <button class="pill ${a.Pago === 'SIM' ? 'pago' : 'pend'}" onclick="toggleAvu('${a.ID}')">${a.Pago === 'SIM' ? '✅' : '⏳'}</button>
+      <button class="ico" onclick="delAvu('${a.ID}')">🗑️</button>
+    </div>`).join('') : '<div class="vazio">Nenhum avulso neste mês.</div>';
+
+  // jogadores
+  const jogs = [...d.jogadores].sort((a, b) => (a.Tipo + a.Nome).localeCompare(b.Tipo + b.Nome));
+  $('listaJog').innerHTML = jogs.length ? jogs.map(j => `
+    <div class="row">
+      <div class="n"><div>${esc(j.Nome)}<span class="tag">${j.Tipo}</span>${j.Ativo === 'NAO' ? '<span class="tag">inativo</span>' : ''}</div><small>${esc(j.Telefone || 'sem telefone')}</small></div>
+      <button class="ico" onclick="editJog('${j.ID}')">✏️</button>
+      <button class="ico" onclick="delJog('${j.ID}')">🗑️</button>
+    </div>`).join('') : '<div class="vazio">Cadastre os jogadores fixos e avulsos.</div>';
+  $('dlAvulsos').innerHTML = d.jogadores.filter(j => j.Tipo === 'Avulso').map(j => `<option value="${esc(j.Nome)}">`).join('');
+
+  // form avulso: padrões
+  if (!$('aData').value) $('aData').value = new Date().toISOString().slice(0, 10);
+  if (!$('aValor').value) $('aValor').value = d.cfg.valorAvulsoPadrao || '';
+
+  // config
+  ['nomeGrupo', 'valorQuadra', 'diaVencimento', 'diasAntes', 'valorAvulsoPadrao', 'chavePix', 'emailLembrete'].forEach(k => {
+    const el = $('c' + k[0].toUpperCase() + k.slice(1)); if (el) el.value = d.cfg[k] ?? '';
+  });
+  $('cArredondar').value = d.cfg.arredondar ? 'SIM' : 'NAO';
+}
+
+// ações
+async function gerar() { render(await api('gerarCobranca', REF)); toast('Cobrança atualizada'); }
+async function togglePago(id) { render(await api('alternarPago', id, REF)); }
+async function toggleAvu(id) { render(await api('alternarAvulsoPago', id, REF)); }
+async function delAvu(id) { if (confirm('Remover este avulso?')) render(await api('removerAvulso', id, REF)); }
+function enviarGrupo() { window.open('https://wa.me/?text=' + encodeURIComponent(D.mensagemGrupo), '_blank'); }
+function copiar() { navigator.clipboard.writeText(D.mensagemGrupo).then(() => toast('Mensagem copiada')); }
+async function cobrar(id) {
+  const m = await api('mensagemIndividual', id);
+  window.open(`https://wa.me/55${m.telefone}?text=${encodeURIComponent(m.texto)}`, '_blank');
+}
+async function lancarAvulso() {
+  const nome = $('aNome').value.trim();
+  if (!nome) return toast('Informe o nome');
+  const jog = D.jogadores.find(j => j.Nome.toLowerCase() === nome.toLowerCase());
+  render(await api('lancarAvulso', { Nome: nome, Telefone: jog ? jog.Telefone : '', Data: $('aData').value, Valor: $('aValor').value, Pago: $('aPago').value, Ref: REF }));
+  $('aNome').value = ''; $('aPago').value = 'NAO'; toast('Avulso lançado');
+}
+async function salvarJogador() {
+  if (!$('jNome').value.trim()) return toast('Informe o nome');
+  render(await api('salvarJogador', { ID: $('jId').value, Nome: $('jNome').value, Telefone: $('jTel').value, Tipo: $('jTipo').value, Ativo: $('jAtivo').value, ref: REF }));
+  limparJog(); toast('Jogador salvo');
+}
+function editJog(id) {
+  const j = D.jogadores.find(x => x.ID === id);
+  $('jId').value = j.ID; $('jNome').value = j.Nome; $('jTel').value = j.Telefone; $('jTipo').value = j.Tipo; $('jAtivo').value = j.Ativo || 'SIM';
+  $('jTitulo').textContent = 'Editar jogador'; window.scrollTo(0, 0);
+}
+function limparJog() { ['jId', 'jNome', 'jTel'].forEach(i => $(i).value = ''); $('jTipo').value = 'Fixo'; $('jAtivo').value = 'SIM'; $('jTitulo').textContent = 'Novo jogador'; }
+async function delJog(id) { if (confirm('Remover jogador?')) render(await api('removerJogador', id, REF)); }
+async function salvarCfg() {
+  await api('salvarConfig', {
+    nomeGrupo: $('cNomeGrupo').value, valorQuadra: $('cValorQuadra').value, diaVencimento: $('cDiaVencimento').value,
+    diasAntes: $('cDiasAntes').value, valorAvulsoPadrao: $('cValorAvulsoPadrao').value, chavePix: $('cChavePix').value,
+    arredondar: $('cArredondar').value, emailLembrete: $('cEmailLembrete').value
+  });
+  toast('Configurações salvas'); carregar(REF);
+}
+
+carregar();
+</script>
+</body>
+</html>

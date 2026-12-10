@@ -48,6 +48,9 @@
   .load{position:fixed;inset:0;background:rgba(15,23,42,.6);display:none;align-items:center;justify-content:center;font-size:30px;z-index:8}
   .load.on{display:flex}
   .vazio{color:var(--mut);text-align:center;padding:14px 0}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 4px}
+  .chip{border:1px solid var(--line);background:var(--bg);color:var(--txt);border-radius:999px;padding:9px 14px;font-size:15px}
+  .chip.on{background:var(--pri);border-color:var(--pri);color:#111;font-weight:700}
   .tag{font-size:11px;padding:2px 8px;border-radius:6px;background:var(--line);color:var(--mut);margin-left:6px}
 </style>
 </head>
@@ -92,15 +95,16 @@
   <section class="tab" id="t-avu">
     <div class="card">
       <h3>Lançar avulso</h3>
-      <label>Nome</label><input id="aNome" list="dlAvulsos" placeholder="Quem jogou">
-      <datalist id="dlAvulsos"></datalist>
+      <label>Quem jogou (toque para marcar)</label>
+      <div id="aChips" class="chips"></div>
+      <input id="aNome" placeholder="➕ Outra pessoa (digite o nome)" autocomplete="off">
       <div class="grid">
         <div><label>Data</label><input id="aData" type="date"></div>
         <div><label>Valor (R$)</label><input id="aValor" type="number" inputmode="decimal" step="0.01"></div>
       </div>
       <label>Já pagou?</label>
       <select id="aPago"><option value="NAO">Não</option><option value="SIM">Sim</option></select>
-      <button class="btn pri" onclick="lancarAvulso()">Lançar</button>
+      <button class="btn pri" id="btnLancar" onclick="lancarAvulso()">Lançar</button>
     </div>
     <div class="card"><h3>Avulsos de <span class="mesTxt"></span></h3><div id="listaAvu"></div></div>
   </section>
@@ -241,7 +245,7 @@ function render(d) {
       <button class="ico" onclick="editJog('${j.ID}')">✏️</button>
       <button class="ico" onclick="delJog('${j.ID}')">🗑️</button>
     </div>`).join('') : '<div class="vazio">Cadastre os jogadores fixos e avulsos.</div>';
-  $('dlAvulsos').innerHTML = d.jogadores.filter(j => j.Tipo === 'Avulso').map(j => `<option value="${esc(j.Nome)}">`).join('');
+  desenharChips();
 
   // form avulso: padrões
   if (!$('aData').value) $('aData').value = new Date().toISOString().slice(0, 10);
@@ -274,12 +278,30 @@ async function cobrar(id) {
   const m = await api('mensagemIndividual', id);
   abrirWa(`https://wa.me/55${m.telefone}?text=${encodeURIComponent(m.texto)}`);
 }
+// ---------- avulsos: seleção por toque (vários de uma vez)
+const SEL_AVU = new Set();
+function desenharChips() {
+  const js = [...D.jogadores].filter(j => j.Ativo !== 'NAO')
+    .sort((a, b) => (a.Tipo === 'Avulso' ? 0 : 1) - (b.Tipo === 'Avulso' ? 0 : 1) || a.Nome.localeCompare(b.Nome));
+  $('aChips').innerHTML = js.length ? js.map(j =>
+    `<button class="chip ${SEL_AVU.has(j.ID) ? 'on' : ''}" onclick="marcarChip('${j.ID}')">${esc(j.Nome)}${j.Tipo === 'Fixo' ? ' ·F' : ''}</button>`).join('')
+    : '<small style="color:var(--mut)">Cadastre os avulsos na aba Jogadores para escolher com um toque.</small>';
+  atualizarBtnLancar();
+}
+function marcarChip(id) { SEL_AVU.has(id) ? SEL_AVU.delete(id) : SEL_AVU.add(id); desenharChips(); }
+function atualizarBtnLancar() {
+  const n = SEL_AVU.size + ($('aNome').value.trim() ? 1 : 0);
+  $('btnLancar').textContent = n > 1 ? `Lançar ${n} avulsos` : 'Lançar';
+}
 async function lancarAvulso() {
-  const nome = $('aNome').value.trim();
-  if (!nome) return toast('Informe o nome');
-  const jog = D.jogadores.find(j => j.Nome.toLowerCase() === nome.toLowerCase());
-  render(await api('lancarAvulso', { Nome: nome, Telefone: jog ? jog.Telefone : '', Data: $('aData').value, Valor: $('aValor').value, Pago: $('aPago').value, Ref: REF }));
-  $('aNome').value = ''; $('aPago').value = 'NAO'; toast('Avulso lançado');
+  const lista = D.jogadores.filter(j => SEL_AVU.has(j.ID)).map(j => ({ Nome: j.Nome, Telefone: j.Telefone }));
+  const outro = $('aNome').value.trim();
+  if (outro) lista.push({ Nome: outro, Telefone: '' });
+  if (!lista.length) return toast('Marque quem jogou');
+  const base = { Data: $('aData').value, Valor: $('aValor').value, Pago: $('aPago').value };
+  render(await api('lancarAvulsos', lista.map(a => ({ ...a, ...base })), REF));
+  SEL_AVU.clear(); $('aNome').value = ''; $('aPago').value = 'NAO'; desenharChips();
+  toast(lista.length > 1 ? lista.length + ' avulsos lançados' : 'Avulso lançado');
 }
 async function salvarJogador() {
   if (!$('jNome').value.trim()) return toast('Informe o nome');
@@ -370,6 +392,7 @@ async function escolherUm() {
   } catch (e) { toast('Não foi possível abrir a agenda'); }
 }
 dicaImport();
+$('aNome').addEventListener('input', atualizarBtnLancar);
 $('btnAgenda1').style.display = temPicker ? 'block' : 'none';
 $('dicaAgenda').innerHTML = temPicker ? '' : 'iPhone: toque no Nome e, acima do teclado, em <b>Preenchimento Automático › Outro contato</b> para escolher alguém da agenda.';
 if (window.PWA) { $('btnSair').style.display = 'block'; $('versao').textContent = 'versão ' + window.PWA.versao; }

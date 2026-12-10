@@ -28,7 +28,7 @@ function rotear_(req) {
   if (req.acao === 'entrar') return entrar_(req.email, req.codigo);
   const ACOES_ = {
     getPainel: getPainel, salvarJogador: salvarJogador, salvarJogadores: salvarJogadores, removerJogador: removerJogador,
-    lancarAvulso: lancarAvulso, alternarAvulsoPago: alternarAvulsoPago, removerAvulso: removerAvulso,
+    lancarAvulso: lancarAvulso, lancarAvulsos: lancarAvulsos, alternarAvulsoPago: alternarAvulsoPago, removerAvulso: removerAvulso,
     gerarCobranca: gerarCobranca, alternarPago: alternarPago, alternarPagoJogador: alternarPagoJogador, mensagemIndividual: mensagemIndividual,
     salvarConfig: salvarConfig, sair: sair_
   };

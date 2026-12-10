@@ -274,6 +274,21 @@ function lancarAvulso(a) {
   return getPainel(a.Ref);
 }
 
+/** Lança vários avulsos de uma vez (mesma data, valor e situação). */
+function lancarAvulsos(lista, ref) {
+  ref = ref || refAtual_();
+  const linhas = (lista || []).filter(a => a && String(a.Nome || '').trim()).map(a => [
+    novoId_(), a.Data || fmtData_(new Date(), 'yyyy-MM-dd'), ref, String(a.Nome).trim(),
+    telBR_(a.Telefone), String(num_(a.Valor)), a.Pago === 'SIM' ? 'SIM' : 'NAO'
+  ]);
+  if (linhas.length) {
+    const aba = ss_().getSheetByName(ABAS.AVU);
+    aba.getRange(aba.getLastRow() + 1, 1, linhas.length, 7).setNumberFormat('@').setValues(linhas);
+    if (ler_(ABAS.COB).some(x => x.Ref === ref)) gerarCobranca(ref);
+  }
+  return getPainel(ref);
+}
+
 function alternarAvulsoPago(id, ref) {
   const a = ler_(ABAS.AVU).find(x => x.ID === id);
   if (a) { a.Pago = a.Pago === 'SIM' ? 'NAO' : 'SIM'; escreverLinha_(ABAS.AVU, a); }

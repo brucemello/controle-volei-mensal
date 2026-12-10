@@ -73,9 +73,11 @@
     </div>
 
     <div class="card">
-      <h3>Cobranças</h3>
+      <h3>Quem já pagou <small style="color:var(--mut);font-weight:400" id="contPagos"></small></h3>
+      <small style="color:var(--mut)">Toque em ⏳ quando a pessoa pagar.</small>
       <div id="listaCob"></div>
-      <button class="btn pri" onclick="gerar()" id="btnGerar">Gerar cobrança do mês</button>
+      <button class="btn wa" onclick="enviarPendentes()" id="btnPend">📲 Cobrar só quem não pagou</button>
+      <button class="btn sec" onclick="gerar()" id="btnGerar">Gerar cobrança do mês</button>
     </div>
 
     <div class="card">
@@ -207,13 +209,21 @@ function render(d) {
   $('msg').textContent = d.mensagemGrupo;
   $('btnGerar').textContent = d.gerada ? '🔄 Recalcular cobrança' : 'Gerar cobrança do mês';
 
-  // cobranças
-  $('listaCob').innerHTML = d.cobrancas.length ? d.cobrancas.map(c => `
+  // quem pagou: sempre lista os fixos (com cobrança gerada ou não)
+  const cobPorJog = {}; d.cobrancas.forEach(c => cobPorJog[c.JogadorID] = c);
+  const fixos = d.jogadores.filter(j => j.Tipo === 'Fixo' && j.Ativo !== 'NAO');
+  const linhasCob = fixos.map(j => cobPorJog[j.ID] || { JogadorID: j.ID, Nome: j.Nome, Telefone: j.Telefone, Valor: d.porFixo, Status: 'Pendente' })
+    .concat(d.cobrancas.filter(c => !fixos.some(j => j.ID === c.JogadorID)))
+    .sort((a, b) => (a.Status === 'Pago') - (b.Status === 'Pago') || a.Nome.localeCompare(b.Nome));
+  const qtdPagos = linhasCob.filter(c => c.Status === 'Pago').length;
+  $('contPagos').textContent = linhasCob.length ? `· ${qtdPagos}/${linhasCob.length}` : '';
+  $('listaCob').innerHTML = linhasCob.length ? linhasCob.map(c => `
     <div class="row">
       <div class="n"><div>${esc(c.Nome)}</div><small>${brl(c.Valor)}${c.PagoEm ? ' · pago ' + c.PagoEm.split('-').reverse().join('/') : ''}</small></div>
-      ${c.Status !== 'Pago' && c.Telefone ? `<button class="ico" onclick="cobrar('${c.ID}')">💬</button>` : ''}
-      <button class="pill ${c.Status === 'Pago' ? 'pago' : 'pend'}" onclick="togglePago('${c.ID}')">${c.Status === 'Pago' ? '✅ Pago' : '⏳ Pendente'}</button>
-    </div>`).join('') : '<div class="vazio">Cobrança ainda não gerada. Ela é gerada sozinha 3 dias antes do vencimento, ou toque abaixo.</div>';
+      ${c.Status !== 'Pago' && c.Telefone ? `<button class="ico" onclick="cobrarJog('${c.JogadorID}')">💬</button>` : ''}
+      <button class="pill ${c.Status === 'Pago' ? 'pago' : 'pend'}" onclick="togglePagoJog('${c.JogadorID}')">${c.Status === 'Pago' ? '✅ Pago' : '⏳ Pendente'}</button>
+    </div>`).join('') : '<div class="vazio">Cadastre os fixos na aba Jogadores.</div>';
+  $('btnPend').style.display = d.mensagemPendentes ? 'block' : 'none';
 
   // avulsos
   $('listaAvu').innerHTML = d.avulsos.length ? d.avulsos.map(a => `
@@ -247,13 +257,22 @@ function render(d) {
 // ações
 async function gerar() { render(await api('gerarCobranca', REF)); toast('Cobrança atualizada'); }
 async function togglePago(id) { render(await api('alternarPago', id, REF)); }
+async function togglePagoJog(jogId) { render(await api('alternarPagoJogador', jogId, REF)); }
+function enviarPendentes() { abrirWa('https://wa.me/?text=' + encodeURIComponent(D.mensagemPendentes)); }
+async function cobrarJog(jogId) {
+  let c = D.cobrancas.find(x => x.JogadorID === jogId);
+  if (!c) { render(await api('gerarCobranca', REF)); c = D.cobrancas.find(x => x.JogadorID === jogId); }
+  if (c) cobrar(c.ID);
+}
 async function toggleAvu(id) { render(await api('alternarAvulsoPago', id, REF)); }
 async function delAvu(id) { if (confirm('Remover este avulso?')) render(await api('removerAvulso', id, REF)); }
-function enviarGrupo() { window.open('https://wa.me/?text=' + encodeURIComponent(D.mensagemGrupo), '_blank'); }
+// depois de um await o iPhone bloqueia window.open; navegar abre o WhatsApp direto
+function abrirWa(url) { location.href = url; }
+function enviarGrupo() { abrirWa('https://wa.me/?text=' + encodeURIComponent(D.mensagemGrupo)); }
 function copiar() { navigator.clipboard.writeText(D.mensagemGrupo).then(() => toast('Mensagem copiada')); }
 async function cobrar(id) {
   const m = await api('mensagemIndividual', id);
-  window.open(`https://wa.me/55${m.telefone}?text=${encodeURIComponent(m.texto)}`, '_blank');
+  abrirWa(`https://wa.me/55${m.telefone}?text=${encodeURIComponent(m.texto)}`);
 }
 async function lancarAvulso() {
   const nome = $('aNome').value.trim();

@@ -29,7 +29,7 @@ function rotear_(req) {
   const ACOES_ = {
     getPainel: getPainel, salvarJogador: salvarJogador, salvarJogadores: salvarJogadores, removerJogador: removerJogador,
     lancarAvulso: lancarAvulso, alternarAvulsoPago: alternarAvulsoPago, removerAvulso: removerAvulso,
-    gerarCobranca: gerarCobranca, alternarPago: alternarPago, mensagemIndividual: mensagemIndividual,
+    gerarCobranca: gerarCobranca, alternarPago: alternarPago, alternarPagoJogador: alternarPagoJogador, mensagemIndividual: mensagemIndividual,
     salvarConfig: salvarConfig, sair: sair_
   };
   const fn = ACOES_[req.acao];

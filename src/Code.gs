@@ -211,7 +211,8 @@ function getPainel(ref) {
     qtdFixos: c.fixos.length,
     recebido: pagos.reduce((s, x) => s + num_(x.Valor), 0) +
               c.avulsos.filter(a => a.Pago === 'SIM').reduce((s, a) => s + num_(a.Valor), 0),
-    mensagemGrupo: montarMensagem_(ref)
+    mensagemGrupo: montarMensagem_(ref),
+    mensagemPendentes: montarMensagemPendentes_(ref)
   }));
 }
 
@@ -313,6 +314,15 @@ function alternarPago(idCobranca, ref) {
   return getPainel(ref);
 }
 
+/** Marca/desmarca pagamento de um fixo; se a cobrança do mês ainda não existe, gera antes. */
+function alternarPagoJogador(jogadorId, ref) {
+  ref = ref || refAtual_();
+  let cob = ler_(ABAS.COB).find(x => x.Ref === ref && x.JogadorID === jogadorId);
+  if (!cob) { gerarCobranca(ref); cob = ler_(ABAS.COB).find(x => x.Ref === ref && x.JogadorID === jogadorId); }
+  if (!cob) throw new Error('Jogador não é fixo ativo');
+  return alternarPago(cob.ID, ref);
+}
+
 // ============================== MENSAGENS ==============================
 
 function montarMensagem_(ref) {
@@ -327,13 +337,34 @@ function montarMensagem_(ref) {
     '',
     `🏟️ Quadra: ${brl_(c.cfg.valorQuadra)}`,
     `🙋 Avulsos no mês: ${brl_(c.totalAvulsos)} (${c.avulsos.length})`,
-    `👥 Fixos: ${c.fixos.length}`,
+    `➗ A dividir: ${brl_(c.restante)} ÷ ${c.fixos.length} fixos = ${brl_(c.fixos.length ? c.restante / c.fixos.length : 0)}`,
     '',
-    `💰 *Valor por pessoa: ${brl_(c.porFixo)}*`,
+    `💰 *Valor por pessoa: ${brl_(c.porFixo)}*` + (c.cfg.arredondar && c.fixos.length && c.porFixo * c.fixos.length !== c.restante ? ' (arredondado)' : ''),
     `📅 Vencimento: *${vencimentoTexto_(ref, c.cfg)}*`
   ];
   if (c.cfg.chavePix) linhas.push(`🔑 PIX: ${c.cfg.chavePix}`);
   linhas.push('', '*Status:*', ...lista, '', 'Mandem o comprovante aqui no grupo 🙏');
+  return linhas.join('\n');
+}
+
+/** Lembrete para o grupo listando só quem ainda não pagou. */
+function montarMensagemPendentes_(ref) {
+  const c = calcular_(ref);
+  const cobrancas = ler_(ABAS.COB).filter(x => x.Ref === ref);
+  const pagos = new Set(cobrancas.filter(x => x.Status === 'Pago').map(x => x.JogadorID));
+  const pend = c.fixos.filter(f => !pagos.has(f.ID));
+  const avPend = c.avulsos.filter(a => a.Pago !== 'SIM');
+  if (!pend.length && !avPend.length) return '';
+  const valor = id => { const x = cobrancas.find(k => k.JogadorID === id); return brl_(x ? x.Valor : c.porFixo); };
+  const linhas = [
+    `🏐 *${c.cfg.nomeGrupo} – Lembrete ${nomeMes_(ref)}*`,
+    '',
+    `Ainda falta acertar (vence *${vencimentoTexto_(ref, c.cfg)}*):`,
+    ...pend.map(f => `⏳ ${f.Nome} – ${valor(f.ID)}`),
+    ...avPend.map(a => `⏳ ${a.Nome} (avulso) – ${brl_(a.Valor)}`)
+  ];
+  if (c.cfg.chavePix) linhas.push('', `🔑 PIX: ${c.cfg.chavePix}`);
+  linhas.push('', 'Mandem o comprovante aqui 🙏');
   return linhas.join('\n');
 }
 

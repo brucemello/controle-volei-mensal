@@ -10,7 +10,6 @@
 
 const URL_PWA = 'https://brucemello.github.io/controle-volei-mensal/';
 const SESSAO_DIAS = 90;
-let EMAIL_SESSAO_ = null; // e-mail de quem chamou (requisição atual)
 
 function doPost(e) {
   let out;
@@ -31,11 +30,11 @@ function rotear_(req) {
     getPainel: getPainel, salvarJogador: salvarJogador, removerJogador: removerJogador,
     lancarAvulso: lancarAvulso, alternarAvulsoPago: alternarAvulsoPago, removerAvulso: removerAvulso,
     gerarCobranca: gerarCobranca, alternarPago: alternarPago, mensagemIndividual: mensagemIndividual,
-    salvarConfig: salvarConfig, sair: sair_, apiPublicar: apiPublicar
+    salvarConfig: salvarConfig, sair: sair_
   };
   const fn = ACOES_[req.acao];
   if (!fn) throw new Error('Ação inválida');
-  EMAIL_SESSAO_ = sessao_(req.token).email;
+  sessao_(req.token);
   return fn.apply(null, Array.isArray(req.args) ? req.args : []);
 }
 

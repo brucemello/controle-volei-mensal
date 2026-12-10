@@ -137,7 +137,6 @@
       <label>E-mail dos lembretes (vazio = o seu)</label><input id="cEmailLembrete" type="email">
       <label>Outros e-mails com acesso ao app (separados por vírgula)</label><input id="cEmailsAcesso" autocapitalize="off">
       <button class="btn pri" onclick="salvarCfg()">Salvar</button>
-      <button class="btn sec" onclick="publicar()">🚀 Publicar atualização do servidor</button>
       <button class="btn sec" id="btnSair" style="display:none" onclick="window.PWA.sair()">Sair desta conta</button>
       <small style="color:var(--mut);display:block;text-align:center;margin-top:10px" id="versao"></small>
     </div>
@@ -263,10 +262,6 @@ function editJog(id) {
 }
 function limparJog() { ['jId', 'jNome', 'jTel'].forEach(i => $(i).value = ''); $('jTipo').value = 'Fixo'; $('jAtivo').value = 'SIM'; $('jTitulo').textContent = 'Novo jogador'; }
 async function delJog(id) { if (confirm('Remover jogador?')) render(await api('removerJogador', id, REF)); }
-async function publicar() {
-  if (!confirm('Publicar a versão mais nova do código no servidor?')) return;
-  toast(await api('apiPublicar'));
-}
 async function salvarCfg() {
   await api('salvarConfig', {
     nomeGrupo: $('cNomeGrupo').value, valorQuadra: $('cValorQuadra').value, diaVencimento: $('cDiaVencimento').value,

@@ -33,7 +33,7 @@ marca = '<script>\nlet D = null'
 assert marca in s
 s = s.replace(marca, '<script src="config.js"></script>\n<script>window.VERSAO_WEB = %r;</script>\n<script src="api.js"></script>\n' % ver + marca, 1)
 open('build/web/index.html', 'w', encoding='utf-8').write(s)
-for f, a, b in [('sw.js', '__VERSAO__', ver.replace(' ', '')), ('config.js', "'__API_URL__'", json.dumps(api))]:
+for f, a, b in [('sw.js', '__VERSAO__', ver.replace(' ', ''))]:
     p = 'build/web/' + f
     txt = open(p, encoding='utf-8').read()
     assert a in txt, f

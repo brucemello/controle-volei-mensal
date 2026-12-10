@@ -11,6 +11,7 @@
     del: k => { try { localStorage.removeItem(k); } catch (e) { } }
   };
   const apiUrl = () => window.API_URL || LS.get('vo_api') || '';
+  LS.del('vo_api'); // endereço antigo digitado à mão não vale mais
   const fila = [];
   let logando = false;
 
@@ -85,7 +86,7 @@
         $('lgBtn').style.display = 'none'; $('lgEmail').disabled = true; $('lgCod').style.display = 'block';
         aviso('Se o e-mail tiver acesso, o código chegou (veja também o spam).');
         $('lgCodigo').focus();
-      } catch (e) { aviso(e.message, true); }
+      } catch (e) { aviso(e.message === 'Load failed' || e.message === 'Failed to fetch' ? 'Não consegui falar com o servidor. Confira a internet e tente de novo.' : e.message, true); }
       $('lgBtn').disabled = false;
     };
     const entrar = async () => {

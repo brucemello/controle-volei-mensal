@@ -604,6 +604,21 @@ function mensagemLista_(data) {
   ].join('\n');
 }
 
+/** Aba Lista (com login): tudo do dia escolhido no calendário. */
+function getLista(data) {
+  data = /^\d{4}-\d{2}-\d{2}$/.test(String(data || '')) ? data : proximoJogo_();
+  const r = resumoLista_(data);
+  const nome = x => String(x).trim().toLowerCase();
+  r.avulsos = ler_(ABAS.AVU).filter(a => a.Data === data).map(a => ({ id: a.ID, nome: a.Nome, valor: num_(a.Valor), pago: a.Pago === 'SIM', ref: a.Ref }));
+  r.convites = ler_(ABAS.CONV).filter(c => c.Data === data).map(c => ({ nome: c.Nome, status: c.Status }));
+  r.diasComResposta = Array.from(new Set(ler_(ABAS.PRES).map(x => x.Data).concat(ler_(ABAS.AVU).map(a => a.Data))));
+  r.diaJogo = getConfig().diaJogo || 'Domingo';
+  r.refCobranca = refDaData_(data);
+  r.nomeRef = nomeMes_(r.refCobranca);
+  r.avulsosSemResposta = r.avulsos.filter(a => !r.vao.some(v => nome(v.nome) === nome(a.nome))).map(a => a.nome);
+  return JSON.parse(JSON.stringify(r));
+}
+
 function resumoLista_(data) {
   const resp = ler_(ABAS.PRES).filter(x => x.Data === data);
   return {

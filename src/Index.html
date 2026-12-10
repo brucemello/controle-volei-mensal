@@ -41,7 +41,7 @@
   nav button{flex:1;background:none;border:0;color:var(--mut);font-size:11px;padding:6px 0}
   nav button b{display:block;font-size:22px}
   nav button.on{color:var(--pri)}
-  .tab{display:none}.tab.on{display:block}
+.tab{display:none}.tab.on{display:block}
   pre{white-space:pre-wrap;background:var(--bg);border-radius:10px;padding:12px;font-size:13px;margin:0;max-height:260px;overflow:auto}
   .toast{position:fixed;top:14px;left:50%;transform:translateX(-50%);background:#111;color:#fff;padding:10px 16px;border-radius:10px;opacity:0;transition:.3s;z-index:9;font-size:14px}
   .toast.on{opacity:1}
@@ -51,6 +51,18 @@
   .chips{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 4px}
   .chip{border:1px solid var(--line);background:var(--bg);color:var(--txt);border-radius:999px;padding:9px 14px;font-size:15px}
   .chip.on{background:var(--pri);border-color:var(--pri);color:#111;font-weight:700}
+.calTop{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+  .calTop button{background:var(--bg);border:1px solid var(--line);color:var(--txt);border-radius:10px;width:36px;height:36px;font-size:18px}
+  .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}
+  .cal .dw{font-size:11px;color:var(--mut);padding:4px 0}
+  .cal button{position:relative;background:none;border:1px solid transparent;color:var(--mut);border-radius:10px;padding:9px 0;font-size:15px}
+  .cal button.jogo{color:var(--txt);border-color:var(--line);font-weight:700}
+  .cal button.sel{background:var(--pri);color:#111;border-color:var(--pri)}
+  .cal button.hoje{text-decoration:underline}
+  .cal button i{position:absolute;bottom:2px;left:50%;transform:translateX(-50%);width:5px;height:5px;border-radius:50%;background:var(--ok)}
+  .cal button.sel i{background:#111}
+  .linkBox{background:var(--bg);border-radius:10px;padding:10px 12px;font-size:12px;word-break:break-all;color:var(--mut)}
+  nav button{font-size:10px}
   .tag{font-size:11px;padding:2px 8px;border-radius:6px;background:var(--line);color:var(--mut);margin-left:6px}
 </style>
 </head>
@@ -94,12 +106,6 @@
   <!-- ============ AVULSOS ============ -->
   <section class="tab" id="t-avu">
     <div class="card">
-      <h3>📋 Lista do jogo · <span id="lsTitulo"></span></h3>
-      <div id="lsResumo"></div>
-      <button class="btn wa" onclick="enviarLista()">📲 Enviar lista no grupo</button>
-      <small style="color:var(--mut);display:block;margin-top:6px">Cada um toca no link e responde Vou / Não vou. Avulso que confirmar já entra no app.</small>
-    </div>
-    <div class="card">
       <h3>📨 Convidar para jogar</h3>
       <label>Quem (toque para escolher)</label>
       <div id="cvChips" class="chips"></div>
@@ -126,6 +132,33 @@
       <button class="btn pri" id="btnLancar" onclick="lancarAvulso()">Lançar</button>
     </div>
     <div class="card"><h3>Avulsos de <span class="mesTxt"></span></h3><div id="listaAvu"></div></div>
+  </section>
+
+  <!-- ============ LISTA DO JOGO ============ -->
+  <section class="tab" id="t-lis">
+    <div class="card">
+      <div class="calTop"><button onclick="calMes(-1)">‹</button><b id="calTitulo"></b><button onclick="calMes(1)">›</button></div>
+      <div class="cal" id="cal"></div>
+      <small style="color:var(--mut)">Dias de jogo em destaque · ● tem resposta ou avulso</small>
+    </div>
+    <div class="card">
+      <h3 id="lsTitulo">–</h3>
+      <small style="color:var(--mut)" id="lsRef"></small>
+      <label style="display:block;margin-top:10px">Link da lista</label>
+      <div class="linkBox" id="lsLink"></div>
+      <label style="display:block;margin-top:10px">Mensagem para o grupo</label>
+      <pre id="lsMsg"></pre>
+      <button class="btn wa" onclick="enviarLista()">📲 Enviar no grupo</button>
+      <div class="grid"><button class="btn sec" onclick="copiarLista('msg')">Copiar mensagem</button><button class="btn sec" onclick="copiarLista('link')">Copiar link</button></div>
+    </div>
+    <div class="card">
+      <h3>🙋 Avulsos que toparam <small style="color:var(--mut);font-weight:400" id="lsQtdAvu"></small></h3>
+      <div id="lsAvulsos"></div>
+    </div>
+    <div class="card">
+      <h3>Respostas</h3>
+      <div id="lsResumo"></div>
+    </div>
   </section>
 
   <!-- ============ JOGADORES ============ -->
@@ -196,6 +229,7 @@
 <nav>
   <button class="on" data-t="mes" onclick="aba('mes')"><b>💰</b>Mês</button>
   <button data-t="avu" onclick="aba('avu')"><b>🙋</b>Avulsos</button>
+  <button data-t="lis" onclick="aba('lis')"><b>📋</b>Lista</button>
   <button data-t="jog" onclick="aba('jog')"><b>👥</b>Jogadores</button>
   <button data-t="cfg" onclick="aba('cfg')"><b>⚙️</b>Config</button>
 </nav>
@@ -222,6 +256,7 @@ function aba(t) {
   document.querySelectorAll('.tab').forEach(s => s.classList.toggle('on', s.id === 't-' + t));
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
   window.scrollTo(0, 0);
+  if (t === 'lis') abrirLista();
 }
 function mudaMes(d) {
   const [a, m] = REF.split('-').map(Number);
@@ -280,7 +315,6 @@ function render(d) {
   desenharChips();
   desenharConvite();
   desenharConvites();
-  desenharLista();
 
   // form avulso: padrões
   if (!$('aData').value) $('aData').value = new Date().toISOString().slice(0, 10);
@@ -491,17 +525,52 @@ function desenharConvites() {
 async function delConvite(id) { if (confirm('Apagar este convite? (o avulso lançado continua)')) render(await api('removerConvite', id, REF)); }
 ['cvNome', 'cvData'].forEach(id => $(id).addEventListener('input', () => { if (id === 'cvNome' && $('cvNome').value) CV_SEL = null; desenharConvite(); }));
 
-// ---------- lista do jogo
-function desenharLista() {
-  const L = D.lista; if (!L) return;
-  $('lsTitulo').textContent = L.titulo;
-  const nomes = a => a.map(x => esc(x.nome) + (x.tipo === 'Avulso' ? ' <span class="tag">avulso</span>' : '')).join(', ');
-  $('lsResumo').innerHTML = (L.vao.length || L.naoVao.length)
-    ? `<div style="margin:6px 0"><b style="color:var(--ok)">✅ Vão (${L.vao.length}):</b> ${nomes(L.vao) || '–'}</div>
-       <div style="margin:6px 0"><b style="color:var(--warn)">❌ Não vão (${L.naoVao.length}):</b> ${nomes(L.naoVao) || '–'}</div>`
-    : '<div class="vazio">Ninguém respondeu ainda.</div>';
+// ---------- aba Lista (calendário)
+const DIAS_CAL = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
+const NOMES_MES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+let LS_DATA = null, LS = null, CAL = null;
+const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+async function abrirLista(data) {
+  LS = await api('getLista', data || LS_DATA || null);
+  LS_DATA = LS.data;
+  if (!CAL) { const [a, m] = LS_DATA.split('-').map(Number); CAL = new Date(a, m - 1, 1); }
+  desenharCal(); desenharListaDia();
 }
-function enviarLista() { abrirWa('https://wa.me/?text=' + encodeURIComponent(D.lista.mensagem)); }
+function calMes(n) { CAL = new Date(CAL.getFullYear(), CAL.getMonth() + n, 1); desenharCal(); }
+function desenharCal() {
+  const alvo = Math.max(0, ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'].indexOf(LS ? LS.diaJogo : 'Domingo'));
+  const marcados = new Set((LS && LS.diasComResposta) || []);
+  $('calTitulo').textContent = NOMES_MES[CAL.getMonth()] + ' ' + CAL.getFullYear();
+  const ini = new Date(CAL.getFullYear(), CAL.getMonth(), 1), dias = new Date(CAL.getFullYear(), CAL.getMonth() + 1, 0).getDate();
+  const hoje = iso(new Date());
+  let h = DIAS_CAL.map(d => `<div class="dw">${d}</div>`).join('') + '<div></div>'.repeat(ini.getDay());
+  for (let d = 1; d <= dias; d++) {
+    const dt = new Date(CAL.getFullYear(), CAL.getMonth(), d), k = iso(dt);
+    const cls = [dt.getDay() === alvo ? 'jogo' : '', k === LS_DATA ? 'sel' : '', k === hoje ? 'hoje' : ''].join(' ');
+    h += `<button class="${cls}" onclick="abrirLista('${k}')">${d}${marcados.has(k) ? '<i></i>' : ''}</button>`;
+  }
+  $('cal').innerHTML = h;
+}
+function desenharListaDia() {
+  const L = LS;
+  $('lsTitulo').textContent = '📋 ' + L.titulo;
+  $('lsRef').textContent = 'Avulsos deste dia entram na cobrança de ' + L.nomeRef;
+  $('lsLink').textContent = L.link;
+  $('lsMsg').textContent = L.mensagem;
+  $('lsQtdAvu').textContent = L.avulsos.length ? `· ${L.avulsos.length} · ${brl(L.avulsos.reduce((s, a) => s + a.valor, 0))}` : '';
+  $('lsAvulsos').innerHTML = L.avulsos.length ? L.avulsos.map(a => `
+    <div class="row">
+      <div class="n"><div>${esc(a.nome)}</div><small>${brl(a.valor)}</small></div>
+      <button class="pill ${a.pago ? 'pago' : 'pend'}" onclick="toggleAvuLista('${a.id}', '${a.ref}')">${a.pago ? '✅ Pago' : '⏳ Pendente'}</button>
+    </div>`).join('') : '<div class="vazio">Nenhum avulso confirmado neste dia.</div>';
+  const nomes = a => a.length ? a.map(x => esc(x.nome) + (x.tipo === 'Avulso' ? ' <span class="tag">avulso</span>' : '')).join(', ') : '–';
+  const conv = (L.convites || []).length ? `<div style="margin:6px 0"><b>📨 Convites:</b> ${L.convites.map(c => esc(c.nome) + ' ' + ({ Enviado: '⏳', Confirmado: '✅', Recusado: '❌' }[c.status] || '')).join(', ')}</div>` : '';
+  $('lsResumo').innerHTML = `<div style="margin:6px 0"><b style="color:var(--ok)">✅ Vão (${L.vao.length}):</b> ${nomes(L.vao)}</div>
+    <div style="margin:6px 0"><b style="color:var(--warn)">❌ Não vão (${L.naoVao.length}):</b> ${nomes(L.naoVao)}</div>` + conv;
+}
+async function toggleAvuLista(id, ref) { await api('alternarAvulsoPago', id, ref); abrirLista(LS_DATA); }
+function enviarLista() { abrirWa('https://wa.me/?text=' + encodeURIComponent(LS.mensagem)); }
+function copiarLista(o) { navigator.clipboard.writeText(o === 'link' ? LS.link : LS.mensagem).then(() => toast(o === 'link' ? 'Link copiado' : 'Mensagem copiada')); }
 dicaImport();
 $('aNome').addEventListener('input', atualizarBtnLancar);
 $('btnAgenda1').style.display = temPicker ? 'block' : 'none';

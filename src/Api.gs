@@ -32,7 +32,7 @@ function rotear_(req) {
   if (req.acao === 'verLista') return verLista_(req.d, req.k);
   if (req.acao === 'responderLista') return responderLista_(req.d, req.k, req.id, req.nome, req.vai === true);
   const ACOES_ = {
-    getPainel: getPainel, salvarJogador: salvarJogador, salvarJogadores: salvarJogadores, removerJogador: removerJogador,
+    getPainel: getPainel, getLista: getLista, salvarJogador: salvarJogador, salvarJogadores: salvarJogadores, removerJogador: removerJogador,
     lancarAvulso: lancarAvulso, lancarAvulsos: lancarAvulsos, criarConvite: criarConvite, removerConvite: removerConvite, alternarAvulsoPago: alternarAvulsoPago, removerAvulso: removerAvulso,
     gerarCobranca: gerarCobranca, alternarPago: alternarPago, alternarPagoJogador: alternarPagoJogador, mensagemIndividual: mensagemIndividual,
     salvarConfig: salvarConfig, sair: sair_

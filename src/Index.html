@@ -8,7 +8,7 @@
   :root{--bg:#0f172a;--card:#1e293b;--line:#334155;--txt:#e2e8f0;--mut:#94a3b8;--pri:#f59e0b;--ok:#22c55e;--warn:#f97316;--wa:#25D366}
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   body{margin:0;font-family:-apple-system,system-ui,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--txt);padding-bottom:84px}
-  header{padding:18px 16px 8px;display:flex;align-items:center;justify-content:space-between}
+  header{padding:calc(18px + env(safe-area-inset-top)) 16px 8px;display:flex;align-items:center;justify-content:space-between}
   header h1{font-size:20px;margin:0}
   .mes{display:flex;align-items:center;gap:6px}
   .mes button{background:var(--card);border:1px solid var(--line);color:var(--txt);border-radius:10px;width:36px;height:36px;font-size:18px}
@@ -135,7 +135,10 @@
       <label>Arredondar valor por fixo para cima</label>
       <select id="cArredondar"><option value="SIM">Sim</option><option value="NAO">Não</option></select>
       <label>E-mail dos lembretes (vazio = o seu)</label><input id="cEmailLembrete" type="email">
+      <label>Outros e-mails com acesso ao app (separados por vírgula)</label><input id="cEmailsAcesso" autocapitalize="off">
       <button class="btn pri" onclick="salvarCfg()">Salvar</button>
+      <button class="btn sec" id="btnSair" style="display:none" onclick="window.PWA.sair()">Sair desta conta</button>
+      <small style="color:var(--mut);display:block;text-align:center;margin-top:10px" id="versao"></small>
     </div>
   </section>
 </main>
@@ -223,7 +226,7 @@ function render(d) {
   if (!$('aValor').value) $('aValor').value = d.cfg.valorAvulsoPadrao || '';
 
   // config
-  ['nomeGrupo', 'valorQuadra', 'diaVencimento', 'diasAntes', 'valorAvulsoPadrao', 'chavePix', 'emailLembrete'].forEach(k => {
+  ['nomeGrupo', 'valorQuadra', 'diaVencimento', 'diasAntes', 'valorAvulsoPadrao', 'chavePix', 'emailLembrete', 'emailsAcesso'].forEach(k => {
     const el = $('c' + k[0].toUpperCase() + k.slice(1)); if (el) el.value = d.cfg[k] ?? '';
   });
   $('cArredondar').value = d.cfg.arredondar ? 'SIM' : 'NAO';
@@ -263,11 +266,13 @@ async function salvarCfg() {
   await api('salvarConfig', {
     nomeGrupo: $('cNomeGrupo').value, valorQuadra: $('cValorQuadra').value, diaVencimento: $('cDiaVencimento').value,
     diasAntes: $('cDiasAntes').value, valorAvulsoPadrao: $('cValorAvulsoPadrao').value, chavePix: $('cChavePix').value,
-    arredondar: $('cArredondar').value, emailLembrete: $('cEmailLembrete').value
+    arredondar: $('cArredondar').value, emailLembrete: $('cEmailLembrete').value, emailsAcesso: $('cEmailsAcesso').value
   });
   toast('Configurações salvas'); carregar(REF);
 }
 
+if (window.PWA) { $('btnSair').style.display = 'block'; $('versao').textContent = 'versão ' + window.PWA.versao; }
+window.iniciar = () => carregar(REF);
 carregar();
 </script>
 </body>

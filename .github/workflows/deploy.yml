@@ -1,29 +1,56 @@
-name: Deploy Apps Script
+name: Deploy
 
+# Push na main:
+#   1) Apps Script (servidor/API): clasp push + atualiza a implantação (a URL /exec não muda)
+#   2) App (PWA): publica web/ + src/Index.html no GitHub Pages
 on:
   push:
     branches: [main]
   workflow_dispatch:
 
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
 jobs:
-  deploy:
+  apps-script:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-
       - name: Instalar clasp
         run: npm install -g @google/clasp@2.4.2
-
       - name: Credenciais do clasp
-        run: echo '${{ secrets.CLASPRC_JSON }}' > ~/.clasprc.json
-
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+        run: printf '%s' "$CLASPRC_JSON" > ~/.clasprc.json
       - name: Enviar código (clasp push)
         run: clasp push -f
-
-      - name: Atualizar implantação do App da Web (mantém a mesma URL)
+      - name: Atualizar implantação (mantém a mesma URL)
         if: ${{ vars.DEPLOYMENT_ID != '' }}
-        run: clasp deploy -i "${{ vars.DEPLOYMENT_ID }}" -d "Deploy ${{ github.sha }}"
+        run: clasp deploy -i "${{ vars.DEPLOYMENT_ID }}" -d "$(git log -1 --pretty=%s | cut -c1-80) (${GITHUB_SHA::7})"
+
+  pwa:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Montar o app
+        env:
+          API_URL: ${{ vars.API_URL }}
+        run: ./scripts/build-web.sh
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
+      - id: deploy
+        uses: actions/deploy-pages@v4

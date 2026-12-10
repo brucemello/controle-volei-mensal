@@ -23,7 +23,8 @@ const CONFIG_PADRAO = [
   ['nomeGrupo', 'Vôlei', 'Nome do grupo'],
   ['valorAvulsoPadrao', 30, 'Valor sugerido por avulso (R$)'],
   ['arredondar', 'SIM', 'Arredondar valor por fixo para cima (SIM/NAO)'],
-  ['emailLembrete', '', 'E-mail que recebe os lembretes (vazio = o seu)']
+  ['emailLembrete', '', 'E-mail que recebe os lembretes (vazio = o seu)'],
+  ['emailsAcesso', '', 'Outros e-mails que podem entrar no app (separados por vírgula)']
 ];
 
 // ============================== SETUP ==============================
@@ -43,7 +44,8 @@ function setup() {
   });
 
   const cfg = ss.getSheetByName(ABAS.CONFIG);
-  if (cfg.getLastRow() < 2) cfg.getRange(2, 1, CONFIG_PADRAO.length, 3).setValues(CONFIG_PADRAO);
+  const existentes = cfg.getDataRange().getValues().map(l => l[0]);
+  CONFIG_PADRAO.filter(l => existentes.indexOf(l[0]) < 0).forEach(l => cfg.appendRow(l));
 
   const padrao = ss.getSheetByName('Página1') || ss.getSheetByName('Sheet1');
   if (padrao && ss.getSheets().length > 1) ss.deleteSheet(padrao);
@@ -61,11 +63,15 @@ function criarGatilho() {
 
 // ============================== WEB APP ==============================
 
-function doGet() {
-  return HtmlService.createHtmlOutputFromFile('Index')
-    .setTitle('🏐 Vôlei – Cobrança')
-    .addMetaTag('viewport', 'width=device-width, initial-scale=1, maximum-scale=1')
-    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+/** O app agora é um PWA no GitHub Pages; este endereço serve a API (doPost em Api.gs). */
+function doGet(e) {
+  if (e && e.parameter && e.parameter.ping !== undefined) {
+    return ContentService.createTextOutput(JSON.stringify({ ok: true, app: 'volei' })).setMimeType(ContentService.MimeType.JSON);
+  }
+  return HtmlService.createHtmlOutput('<div style="font-family:system-ui;padding:40px 24px;text-align:center">' +
+    '<div style="font-size:48px">🏐</div><h2>Vôlei – Cobrança</h2><p>O app fica em:</p>' +
+    '<p><a style="font-size:18px;font-weight:700" href="' + URL_PWA + '" target="_top">' + URL_PWA + '</a></p></div>')
+    .setTitle('Vôlei – Cobrança').addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
 
 // ============================== HELPERS ==============================
@@ -317,7 +323,7 @@ function rotinaDiaria() {
   const dia = hoje.getDate();
   const ref = fmtData_(hoje, 'yyyy-MM');
   const email = cfg.emailLembrete || Session.getEffectiveUser().getEmail();
-  const urlApp = ScriptApp.getService().getUrl() || '';
+  const urlApp = URL_PWA;
 
   // 1) 3 dias antes: gera a cobrança e te avisa com a mensagem pronta
   if (dia === cfg.diaVencimento - cfg.diasAntes) {

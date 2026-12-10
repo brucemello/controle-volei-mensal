@@ -38,7 +38,13 @@ jobs:
           DEPLOYMENT_ID: ${{ secrets.DEPLOYMENT_ID || vars.DEPLOYMENT_ID }}
         run: |
           if [ -z "$DEPLOYMENT_ID" ]; then echo "::warning::DEPLOYMENT_ID não configurado — implantação não atualizada"; exit 0; fi
-          clasp deploy -i "$DEPLOYMENT_ID" -d "$(git log -1 --pretty=%s | cut -c1-80) (${GITHUB_SHA::7})"
+          set +e
+          clasp deploy -i "$DEPLOYMENT_ID" -d "$(git log -1 --pretty=%s | cut -c1-80) (${GITHUB_SHA::7})" 2>&1 | tee /tmp/deploy.log
+          if grep -qi "same domain as the script owner" /tmp/deploy.log; then
+            echo "::warning title=Implantação não atualizada::O CLASPRC_JSON é de outra conta que a dona da planilha. O código foi enviado; publique em Implantar › Gerenciar implantações › Editar › Nova versão, ou gere o CLASPRC_JSON com a conta dona."
+            exit 0
+          fi
+          grep -qi "Deployed" /tmp/deploy.log
 
   pwa:
     runs-on: ubuntu-latest

@@ -44,7 +44,7 @@ jobs:
             echo "::warning title=Implantação não atualizada::O CLASPRC_JSON é de outra conta que a dona da planilha. O código foi enviado; publique em Implantar › Gerenciar implantações › Editar › Nova versão, ou gere o CLASPRC_JSON com a conta dona."
             exit 0
           fi
-          grep -qi "Deployed" /tmp/deploy.log
+          grep -qE "@[0-9]+|Deployed" /tmp/deploy.log
 
   pwa-build:
     runs-on: ubuntu-latest

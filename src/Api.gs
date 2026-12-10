@@ -26,9 +26,12 @@ function rotear_(req) {
   if (req.acao === 'ping') return { ok: true };
   if (req.acao === 'codigo') return enviarCodigo_(req.email);
   if (req.acao === 'entrar') return entrar_(req.email, req.codigo);
+  // páginas de confirmação de convite (públicas, só com o token do convite)
+  if (req.acao === 'verConvite') return verConvite_(req.token);
+  if (req.acao === 'responderConvite') return responderConvite_(req.token, req.vai === true);
   const ACOES_ = {
     getPainel: getPainel, salvarJogador: salvarJogador, salvarJogadores: salvarJogadores, removerJogador: removerJogador,
-    lancarAvulso: lancarAvulso, lancarAvulsos: lancarAvulsos, alternarAvulsoPago: alternarAvulsoPago, removerAvulso: removerAvulso,
+    lancarAvulso: lancarAvulso, lancarAvulsos: lancarAvulsos, criarConvite: criarConvite, removerConvite: removerConvite, alternarAvulsoPago: alternarAvulsoPago, removerAvulso: removerAvulso,
     gerarCobranca: gerarCobranca, alternarPago: alternarPago, alternarPagoJogador: alternarPagoJogador, mensagemIndividual: mensagemIndividual,
     salvarConfig: salvarConfig, sair: sair_
   };

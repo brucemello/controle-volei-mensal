@@ -94,6 +94,19 @@
   <!-- ============ AVULSOS ============ -->
   <section class="tab" id="t-avu">
     <div class="card">
+      <h3>📨 Convidar para jogar</h3>
+      <label>Quem (toque para escolher)</label>
+      <div id="cvChips" class="chips"></div>
+      <div class="grid">
+        <div><label>Ou alguém novo</label><input id="cvNome" placeholder="Nome" autocomplete="name"></div>
+        <div><label>WhatsApp</label><input id="cvTel" type="tel" inputmode="tel" autocomplete="tel" placeholder="11999998888"></div>
+      </div>
+      <label>Dia do jogo</label><input id="cvData" type="date">
+      <pre id="cvMsg" style="margin-top:8px"></pre>
+      <button class="btn wa" onclick="enviarConvite()">📲 Enviar convite</button>
+      <div id="cvLista"></div>
+    </div>
+    <div class="card">
       <h3>Lançar avulso</h3>
       <label>Quem jogou (toque para marcar)</label>
       <div id="aChips" class="chips"></div>
@@ -155,6 +168,12 @@
         <div><label>Valor avulso padrão</label><input id="cValorAvulsoPadrao" type="number" inputmode="decimal"></div>
       </div>
       <label>Chave PIX</label><input id="cChavePix">
+      <h3 style="margin-top:14px">Convite</h3>
+      <label>Local</label><input id="cLocal">
+      <div class="grid">
+        <div><label>Dia do jogo</label><select id="cDiaJogo"><option>Domingo</option><option>Segunda</option><option>Terça</option><option>Quarta</option><option>Quinta</option><option>Sexta</option><option>Sábado</option></select></div>
+        <div><label>Horário</label><input id="cHorario"></div>
+      </div>
       <label>Arredondar valor por fixo para cima</label>
       <select id="cArredondar"><option value="SIM">Sim</option><option value="NAO">Não</option></select>
       <label>E-mail dos lembretes (vazio = o seu)</label><input id="cEmailLembrete" type="email">
@@ -251,13 +270,15 @@ function render(d) {
       <button class="ico" onclick="delJog('${j.ID}')">🗑️</button>
     </div>`).join('') : '<div class="vazio">Cadastre os jogadores fixos e avulsos.</div>';
   desenharChips();
+  desenharConvite();
+  desenharConvites();
 
   // form avulso: padrões
   if (!$('aData').value) $('aData').value = new Date().toISOString().slice(0, 10);
   if (!$('aValor').value) $('aValor').value = d.cfg.valorAvulsoPadrao || '';
 
   // config
-  ['nomeGrupo', 'valorQuadra', 'diaVencimento', 'diasAntes', 'valorAvulsoPadrao', 'chavePix', 'emailLembrete', 'emailsAcesso'].forEach(k => {
+  ['nomeGrupo', 'valorQuadra', 'diaVencimento', 'diasAntes', 'valorAvulsoPadrao', 'chavePix', 'emailLembrete', 'emailsAcesso', 'local', 'diaJogo', 'horario'].forEach(k => {
     const el = $('c' + k[0].toUpperCase() + k.slice(1)); if (el) el.value = d.cfg[k] ?? '';
   });
   $('cArredondar').value = d.cfg.arredondar ? 'SIM' : 'NAO';
@@ -325,7 +346,7 @@ async function salvarCfg() {
   await api('salvarConfig', {
     nomeGrupo: $('cNomeGrupo').value, valorQuadra: $('cValorQuadra').value, diaVencimento: $('cDiaVencimento').value,
     diasAntes: $('cDiasAntes').value, valorAvulsoPadrao: $('cValorAvulsoPadrao').value, chavePix: $('cChavePix').value,
-    arredondar: $('cArredondar').value, emailLembrete: $('cEmailLembrete').value, emailsAcesso: $('cEmailsAcesso').value
+    arredondar: $('cArredondar').value, emailLembrete: $('cEmailLembrete').value, emailsAcesso: $('cEmailsAcesso').value, local: $('cLocal').value, diaJogo: $('cDiaJogo').value, horario: $('cHorario').value
   });
   toast('Configurações salvas'); carregar(REF);
 }
@@ -397,6 +418,69 @@ async function escolherUm() {
     $('jTel').value = String((c.tel || [])[0] || '').replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '');
   } catch (e) { toast('Não foi possível abrir a agenda'); }
 }
+
+// ---------- convite
+let CV_SEL = null;
+const DIAS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
+function proximoJogo() {
+  const alvo = Math.max(0, DIAS.indexOf(D.cfg.diaJogo || 'Domingo'));
+  const d = new Date(); d.setDate(d.getDate() + ((alvo - d.getDay() + 7) % 7));
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+function desenharConvite() {
+  if (!$('cvData').value) $('cvData').value = proximoJogo();
+  const js = D.jogadores.filter(j => j.Tipo === 'Avulso' && j.Ativo !== 'NAO').sort((a, b) => a.Nome.localeCompare(b.Nome));
+  $('cvChips').innerHTML = js.length ? js.map(j => `<button class="chip ${CV_SEL === j.ID ? 'on' : ''}" onclick="escolherConvidado('${j.ID}')">${esc(j.Nome)}</button>`).join('')
+    : '<small style="color:var(--mut)">Os avulsos cadastrados aparecem aqui.</small>';
+  $('cvMsg').textContent = textoConvite();
+}
+function escolherConvidado(id) { CV_SEL = CV_SEL === id ? null : id; if (CV_SEL) { $('cvNome').value = ''; $('cvTel').value = ''; } desenharConvite(); }
+function textoConvite(link) {
+  const j = D.jogadores.find(x => x.ID === CV_SEL);
+  const nome = (j ? j.Nome : $('cvNome').value.trim()).split(' ')[0];
+  const dt = $('cvData').value ? new Date($('cvData').value + 'T12:00:00') : null;
+  const dia = dt ? DIAS[dt.getDay()] + ', ' + String(dt.getDate()).padStart(2, '0') + '/' + String(dt.getMonth() + 1).padStart(2, '0') : (D.cfg.diaJogo || '');
+  return [
+    `🏐 *Convite – ${D.cfg.nomeGrupo || 'Vôlei'}*`,
+    '',
+    `Oi${nome ? ', ' + nome : ''}! Bora jogar vôlei com a gente?`,
+    '',
+    `📍 *Local:* ${D.cfg.local || ''}`,
+    `📅 *Dia:* ${dia}`,
+    `⏰ *Horário:* ${D.cfg.horario || ''}`,
+    `💰 *Valor:* ${brl(D.cfg.valorAvulsoPadrao)}`,
+    D.cfg.chavePix ? `🔑 *PIX:* ${D.cfg.chavePix}` : '',
+    '',
+    '👉 *Confirme aqui:* ' + (link || '(o link entra quando você enviar)')
+  ].filter((l, i, a) => l !== '' || a[i - 1] !== '').join('\n');
+}
+async function enviarConvite() {
+  let j = D.jogadores.find(x => x.ID === CV_SEL);
+  const nome = $('cvNome').value.trim(), tel = $('cvTel').value.replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '');
+  if (!j && !nome) return toast('Escolha ou digite quem você vai convidar');
+  if (!$('cvData').value) return toast('Escolha o dia do jogo');
+  if (!j) {
+    j = D.jogadores.find(x => x.Nome.toLowerCase() === nome.toLowerCase());
+    if (!j) { render(await api('salvarJogador', { Nome: nome, Telefone: tel, Tipo: 'Avulso', Ativo: 'SIM', ref: REF })); j = D.jogadores.find(x => x.Nome.toLowerCase() === nome.toLowerCase()); }
+  }
+  const fone = (j && j.Telefone) || tel;
+  const d = await api('criarConvite', { JogadorID: j ? j.ID : '', Nome: j ? j.Nome : nome, Telefone: fone, Data: $('cvData').value, Valor: D.cfg.valorAvulsoPadrao }, REF);
+  const texto = textoConvite(d.linkConfirmar);
+  render(d);
+  $('cvNome').value = ''; $('cvTel').value = ''; CV_SEL = null; desenharConvite();
+  abrirWa(fone ? `https://wa.me/55${fone}?text=${encodeURIComponent(texto)}` : 'https://wa.me/?text=' + encodeURIComponent(texto));
+}
+function desenharConvites() {
+  const ST = { Enviado: '⏳ aguardando', Confirmado: '✅ confirmou', Recusado: '❌ não vai' };
+  const cv = (D.convites || []).slice().sort((a, b) => String(b.Data).localeCompare(a.Data));
+  $('cvLista').innerHTML = cv.length ? '<h3 style="margin-top:14px">Convites de ' + D.nomeMes + '</h3>' + cv.map(c => `
+    <div class="row">
+      <div class="n"><div>${esc(c.Nome)}</div><small>${String(c.Data).split('-').reverse().slice(0, 2).join('/')} · ${ST[c.Status] || c.Status}</small></div>
+      <button class="ico" onclick="delConvite('${c.ID}')">🗑️</button>
+    </div>`).join('') : '';
+}
+async function delConvite(id) { if (confirm('Apagar este convite? (o avulso lançado continua)')) render(await api('removerConvite', id, REF)); }
+['cvNome', 'cvData'].forEach(id => $(id).addEventListener('input', () => { if (id === 'cvNome' && $('cvNome').value) CV_SEL = null; desenharConvite(); }));
 dicaImport();
 $('aNome').addEventListener('input', atualizarBtnLancar);
 $('btnAgenda1').style.display = temPicker ? 'block' : 'none';

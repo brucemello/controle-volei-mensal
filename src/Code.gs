@@ -6,13 +6,14 @@
  *   valor por fixo = (valor da quadra − total pago pelos avulsos no mês) ÷ nº de fixos ativos
  */
 
-const ABAS = { CONFIG: 'Config', JOG: 'Jogadores', AVU: 'Avulsos', COB: 'Cobrancas' };
+const ABAS = { CONFIG: 'Config', JOG: 'Jogadores', AVU: 'Avulsos', COB: 'Cobrancas', CONV: 'Convites' };
 
 const CABECALHOS = {
   Config: ['Chave', 'Valor', 'Descrição'],
   Jogadores: ['ID', 'Nome', 'Telefone', 'Tipo', 'Ativo', 'Desde', 'Ate'],
   Avulsos: ['ID', 'Data', 'Ref', 'Nome', 'Telefone', 'Valor', 'Pago'],
-  Cobrancas: ['ID', 'Ref', 'JogadorID', 'Nome', 'Telefone', 'Valor', 'Status', 'PagoEm']
+  Cobrancas: ['ID', 'Ref', 'JogadorID', 'Nome', 'Telefone', 'Valor', 'Status', 'PagoEm'],
+  Convites: ['ID', 'Token', 'JogadorID', 'Nome', 'Telefone', 'Data', 'Ref', 'Valor', 'Status', 'RespondidoEm', 'AvulsoID']
 };
 
 const CONFIG_PADRAO = [
@@ -24,7 +25,10 @@ const CONFIG_PADRAO = [
   ['valorAvulsoPadrao', 30, 'Valor sugerido por avulso (R$)'],
   ['arredondar', 'SIM', 'Arredondar valor por fixo para cima (SIM/NAO)'],
   ['emailLembrete', '', 'E-mail que recebe os lembretes (vazio = o seu)'],
-  ['emailsAcesso', '', 'Outros e-mails que podem entrar no app (separados por vírgula)']
+  ['emailsAcesso', '', 'Outros e-mails que podem entrar no app (separados por vírgula)'],
+  ['local', 'Posto 011 - Planalto Paulista', 'Local do jogo (vai no convite)'],
+  ['diaJogo', 'Domingo', 'Dia da semana do jogo'],
+  ['horario', '11h - 13h', 'Horário do jogo']
 ];
 
 // ============================== SETUP ==============================
@@ -96,6 +100,20 @@ function normaliza_(v, coluna) {
   return v;
 }
 
+/** Pega a aba; cria (com cabeçalho) se ainda não existir. */
+function aba_(nome) {
+  const ss = ss_();
+  let aba = ss.getSheetByName(nome);
+  if (!aba && CABECALHOS[nome]) {
+    aba = ss.insertSheet(nome);
+    const cab = CABECALHOS[nome];
+    aba.getRange(1, 1, 1, cab.length).setValues([cab]).setFontWeight('bold').setBackground('#1e293b').setFontColor('#fff');
+    aba.setFrozenRows(1);
+    aba.getRange('A:Z').setNumberFormat('@');
+  }
+  return aba;
+}
+
 /** Planilhas criadas antes de uma coluna nova ganham o cabeçalho que falta. */
 function garantirCab_(aba, nomeAba) {
   const cab = CABECALHOS[nomeAba];
@@ -113,7 +131,7 @@ function fixoNoMes_(j, ref) {
 }
 
 function ler_(nomeAba) {
-  const aba = ss_().getSheetByName(nomeAba);
+  const aba = aba_(nomeAba);
   if (nomeAba === ABAS.JOG) garantirCab_(aba, nomeAba);
   const vals = aba.getDataRange().getValues();
   const cab = vals.shift();
@@ -127,7 +145,7 @@ function ler_(nomeAba) {
 }
 
 function escreverLinha_(nomeAba, obj) {
-  const aba = ss_().getSheetByName(nomeAba);
+  const aba = aba_(nomeAba);
   const cab = CABECALHOS[nomeAba];
   const linha = cab.map(c => (obj[c] === undefined ? '' : String(obj[c])));
   if (obj._linha) aba.getRange(obj._linha, 1, 1, cab.length).setValues([linha]);
@@ -136,7 +154,7 @@ function escreverLinha_(nomeAba, obj) {
 
 function apagarLinha_(nomeAba, id) {
   const item = ler_(nomeAba).find(o => String(o.ID) === String(id));
-  if (item) ss_().getSheetByName(nomeAba).deleteRow(item._linha);
+  if (item) aba_(nomeAba).deleteRow(item._linha);
 }
 
 function novoId_() { return Utilities.getUuid().slice(0, 8); }
@@ -230,7 +248,8 @@ function getPainel(ref) {
     recebido: pagos.reduce((s, x) => s + num_(x.Valor), 0) +
               c.avulsos.filter(a => a.Pago === 'SIM').reduce((s, a) => s + num_(a.Valor), 0),
     mensagemGrupo: montarMensagem_(ref),
-    mensagemPendentes: montarMensagemPendentes_(ref)
+    mensagemPendentes: montarMensagemPendentes_(ref),
+    convites: ler_(ABAS.CONV).filter(x => x.Ref === ref).map(x => { delete x.Token; return x; })
   }));
 }
 
@@ -458,4 +477,70 @@ function rotinaDiaria() {
       htmlBody: `<p>Ainda não pagaram:</p><ul>${itens.join('')}</ul>` + (urlApp ? `<p><a href="${urlApp}">Abrir o app e dar baixa</a></p>` : '')
     });
   }
+}
+
+// ============================== CONVITES ==============================
+
+const URL_CONFIRMAR = URL_PWA + 'confirmar.html?c=';
+
+/** Mês de cobrança de um jogo: depois do dia do vencimento entra no mês seguinte. */
+function refDaData_(dataIso) {
+  const cfg = getConfig();
+  const [a, m, d] = String(dataIso).split('-').map(Number);
+  const dt = new Date(a, m - 1 + (d > cfg.diaVencimento ? 1 : 0), 1);
+  return fmtData_(dt, 'yyyy-MM');
+}
+
+/** Cria o convite e devolve o link de confirmação (vai no texto do WhatsApp). */
+function criarConvite(c, ref) {
+  const cfg = getConfig();
+  const data = /^\d{4}-\d{2}-\d{2}$/.test(c.Data || '') ? c.Data : fmtData_(new Date(), 'yyyy-MM-dd');
+  const token = Utilities.getUuid().replace(/-/g, '').slice(0, 20);
+  escreverLinha_(ABAS.CONV, {
+    ID: novoId_(), Token: token, JogadorID: c.JogadorID || '', Nome: String(c.Nome || '').trim(),
+    Telefone: telBR_(c.Telefone), Data: data, Ref: refDaData_(data), Valor: num_(c.Valor || cfg.valorAvulsoPadrao),
+    Status: 'Enviado', RespondidoEm: '', AvulsoID: ''
+  });
+  const painel = getPainel(ref);
+  painel.linkConfirmar = URL_CONFIRMAR + token;
+  return painel;
+}
+
+function removerConvite(id, ref) { apagarLinha_(ABAS.CONV, id); return getPainel(ref); }
+
+/** Público (página de confirmação): dados do convite pelo token. */
+function verConvite_(token) {
+  const cv = ler_(ABAS.CONV).find(x => x.Token && x.Token === String(token || ''));
+  if (!cv) throw new Error('Convite não encontrado.');
+  const cfg = getConfig();
+  return { nome: cv.Nome, data: cv.Data, status: cv.Status, local: cfg.local, horario: cfg.horario,
+    valor: num_(cv.Valor), pix: cfg.chavePix, grupo: cfg.nomeGrupo };
+}
+
+/** Público: a pessoa confirma ou recusa. Confirmou → lança o avulso; desistiu → tira. */
+function responderConvite_(token, vai) {
+  const lock = LockService.getScriptLock(); lock.waitLock(10000);
+  try {
+    const cv = ler_(ABAS.CONV).find(x => x.Token && x.Token === String(token || ''));
+    if (!cv) throw new Error('Convite não encontrado.');
+    const novo = vai ? 'Confirmado' : 'Recusado';
+    if (cv.Status !== novo) {
+      if (vai && !cv.AvulsoID) {
+        cv.AvulsoID = novoId_();
+        escreverLinha_(ABAS.AVU, { ID: cv.AvulsoID, Data: cv.Data, Ref: cv.Ref, Nome: cv.Nome, Telefone: cv.Telefone, Valor: num_(cv.Valor), Pago: 'NAO' });
+      } else if (!vai && cv.AvulsoID) {
+        apagarLinha_(ABAS.AVU, cv.AvulsoID); cv.AvulsoID = '';
+      }
+      cv.Status = novo; cv.RespondidoEm = fmtData_(new Date(), 'yyyy-MM-dd HH:mm');
+      escreverLinha_(ABAS.CONV, cv);
+      if (ler_(ABAS.COB).some(x => x.Ref === cv.Ref)) gerarCobranca(cv.Ref);
+      try {
+        const cfg = getConfig();
+        MailApp.sendEmail(cfg.emailLembrete || Session.getEffectiveUser().getEmail(),
+          (vai ? '✅ ' : '❌ ') + cv.Nome + (vai ? ' confirmou' : ' não vai') + ' – vôlei ' + cv.Data.split('-').reverse().join('/'),
+          cv.Nome + (vai ? ' confirmou presença. Já entrou como avulso no app.' : ' respondeu que não vai.') + '\n\n' + URL_PWA);
+      } catch (e) { }
+    }
+    return verConvite_(token);
+  } finally { lock.releaseLock(); }
 }

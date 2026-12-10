@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>🏐 Convite – Vôlei</title>
+<link rel="icon" href="icons/favicon.png">
+<meta name="theme-color" content="#0f172a">
+<meta property="og:title" content="🏐 Convite para o vôlei">
+<meta property="og:description" content="Toque para confirmar sua presença">
+<meta property="og:image" content="https://brucemello.github.io/controle-volei-mensal/icons/icon-512.png">
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;background:#0f172a;color:#e2e8f0;font-family:-apple-system,system-ui,Segoe UI,Roboto,sans-serif;display:flex;align-items:center;justify-content:center;padding:24px}
+  .card{width:100%;max-width:380px;background:#1e293b;border:1px solid #334155;border-radius:20px;padding:26px 22px;text-align:center}
+  .bola{font-size:56px}
+  h1{font-size:22px;margin:8px 0 4px}
+  .sub{color:#94a3b8;margin:0 0 18px}
+  .info{text-align:left;background:#0f172a;border-radius:14px;padding:14px 16px;line-height:1.9;font-size:16px}
+  .info b{color:#f59e0b}
+  .btn{width:100%;border:0;border-radius:14px;padding:16px;font-size:18px;font-weight:700;margin-top:12px}
+  .sim{background:#22c55e;color:#fff}
+  .nao{background:transparent;border:1px solid #334155;color:#e2e8f0}
+  .st{margin-top:18px;font-size:18px;font-weight:700}
+  .pix{font-size:13px;color:#94a3b8;margin-top:10px}
+  button:disabled{opacity:.6}
+</style>
+</head>
+<body>
+<div class="card" id="c"><div class="bola">🏐</div><p class="sub">Carregando convite…</p></div>
+<script src="config.js"></script>
+<script>
+(function () {
+  const token = new URLSearchParams(location.search).get('c') || '';
+  const el = document.getElementById('c');
+  const brl = v => 'R$ ' + Number(v || 0).toFixed(2).replace('.', ',');
+  const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const DIAS = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
+  async function api(body) {
+    const r = await fetch(window.API_URL + '?q=' + encodeURIComponent(JSON.stringify(body)), { redirect: 'follow' });
+    const j = await r.json();
+    if (!j.ok) throw new Error(j.erro);
+    return j.r;
+  }
+  function tela(cv, msg) {
+    const dt = new Date(cv.data + 'T12:00:00');
+    const dia = DIAS[dt.getDay()] + ', ' + String(dt.getDate()).padStart(2, '0') + '/' + String(dt.getMonth() + 1).padStart(2, '0');
+    const st = cv.status === 'Confirmado' ? '<div class="st" style="color:#22c55e">✅ Presença confirmada!</div>'
+      : cv.status === 'Recusado' ? '<div class="st" style="color:#f97316">Tudo bem, fica pra próxima! 👋</div>' : '';
+    el.innerHTML = `<div class="bola">🏐</div><h1>Oi, ${esc(String(cv.nome).split(' ')[0])}!</h1>
+      <p class="sub">Você foi convidado(a) para o ${esc(cv.grupo || 'vôlei')}</p>
+      <div class="info">📍 <b>Local:</b> ${esc(cv.local)}<br>📅 <b>Dia:</b> ${dia}<br>⏰ <b>Horário:</b> ${esc(cv.horario)}<br>💰 <b>Valor:</b> ${brl(cv.valor)}</div>
+      ${cv.pix ? `<div class="pix">PIX: <b>${esc(cv.pix)}</b></div>` : ''}
+      ${st}${msg ? `<div class="pix">${esc(msg)}</div>` : ''}
+      <button class="btn sim" id="bSim">${cv.status === 'Confirmado' ? 'Confirmado ✅' : 'Confirmo, eu vou! ✅'}</button>
+      <button class="btn nao" id="bNao">${cv.status === 'Recusado' ? 'Respondido: não vou' : 'Não vou dessa vez'}</button>`;
+    document.getElementById('bSim').disabled = cv.status === 'Confirmado';
+    document.getElementById('bNao').disabled = cv.status === 'Recusado';
+    document.getElementById('bSim').onclick = () => responder(true);
+    document.getElementById('bNao').onclick = () => responder(false);
+  }
+  async function responder(vai) {
+    el.querySelectorAll('button').forEach(b => b.disabled = true);
+    try { tela(await api({ acao: 'responderConvite', token, vai })); }
+    catch (e) { alert('Não deu certo: ' + e.message); el.querySelectorAll('button').forEach(b => b.disabled = false); }
+  }
+  if (!token) { el.innerHTML = '<div class="bola">🏐</div><p class="sub">Link de convite inválido.</p>'; return; }
+  api({ acao: 'verConvite', token }).then(cv => tela(cv), e => {
+    el.innerHTML = '<div class="bola">🏐</div><p class="sub">' + esc(e.message || 'Não consegui abrir o convite.') + '</p>';
+  });
+})();
+</script>
+</body>
+</html>

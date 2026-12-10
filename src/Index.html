@@ -108,8 +108,12 @@
     <div class="card">
       <h3 id="jTitulo">Novo jogador</h3>
       <input type="hidden" id="jId">
-      <label>Nome</label><input id="jNome">
-      <label>WhatsApp (com DDD)</label><input id="jTel" inputmode="tel" placeholder="11999998888">
+      <button class="btn sec" id="btnAgenda1" onclick="escolherUm()" style="display:none;margin-bottom:6px">📇 Escolher na agenda</button>
+      <form autocomplete="on" onsubmit="return false">
+      <label>Nome</label><input id="jNome" name="name" autocomplete="name" placeholder="Toque e escolha um contato">
+      <label>WhatsApp (com DDD)</label><input id="jTel" name="tel" type="tel" autocomplete="tel" inputmode="tel" placeholder="11999998888">
+      </form>
+      <small style="color:var(--mut)" id="dicaAgenda"></small>
       <div class="grid">
         <div><label>Tipo</label><select id="jTipo"><option>Fixo</option><option>Avulso</option></select></div>
         <div><label>Ativo</label><select id="jAtivo"><option value="SIM">Sim</option><option value="NAO">Não</option></select></div>
@@ -338,7 +342,17 @@ async function confirmarImport() {
   render(d); $('impLista').innerHTML = ''; IMP = [];
   toast(d.importados + ' jogador(es) cadastrado(s)');
 }
+async function escolherUm() {
+  try {
+    const [c] = await navigator.contacts.select(['name', 'tel'], { multiple: false });
+    if (!c) return;
+    $('jNome').value = (c.name || [])[0] || '';
+    $('jTel').value = String((c.tel || [])[0] || '').replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '');
+  } catch (e) { toast('Não foi possível abrir a agenda'); }
+}
 dicaImport();
+$('btnAgenda1').style.display = temPicker ? 'block' : 'none';
+$('dicaAgenda').innerHTML = temPicker ? '' : 'iPhone: toque no Nome e, acima do teclado, em <b>Preenchimento Automático › Outro contato</b> para escolher alguém da agenda.';
 if (window.PWA) { $('btnSair').style.display = 'block'; $('versao').textContent = 'versão ' + window.PWA.versao; }
 window.iniciar = () => carregar(REF);
 carregar();

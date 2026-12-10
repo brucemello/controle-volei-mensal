@@ -566,7 +566,8 @@ function desenharListaDia() {
   const nomes = a => a.length ? a.map(x => esc(x.nome) + (x.tipo === 'Avulso' ? ' <span class="tag">avulso</span>' : '')).join(', ') : '–';
   const conv = (L.convites || []).length ? `<div style="margin:6px 0"><b>📨 Convites:</b> ${L.convites.map(c => esc(c.nome) + ' ' + ({ Enviado: '⏳', Confirmado: '✅', Recusado: '❌' }[c.status] || '')).join(', ')}</div>` : '';
   $('lsResumo').innerHTML = `<div style="margin:6px 0"><b style="color:var(--ok)">✅ Vão (${L.vao.length}):</b> ${nomes(L.vao)}</div>
-    <div style="margin:6px 0"><b style="color:var(--warn)">❌ Não vão (${L.naoVao.length}):</b> ${nomes(L.naoVao)}</div>` + conv;
+    <div style="margin:6px 0"><b style="color:var(--warn)">❌ Não vão (${L.naoVao.length}):</b> ${nomes(L.naoVao)}</div>
+    <div style="margin:6px 0"><b style="color:var(--mut)">⏳ Falta responder (${(L.pendentes || []).length}):</b> ${nomes(L.pendentes || [])}</div>` + conv;
 }
 async function toggleAvuLista(id, ref) { await api('alternarAvulsoPago', id, ref); abrirLista(LS_DATA); }
 function enviarLista() { abrirWa('https://wa.me/?text=' + encodeURIComponent(LS.mensagem)); }

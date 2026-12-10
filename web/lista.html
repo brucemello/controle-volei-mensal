@@ -67,7 +67,8 @@
         <div class="btns"><button class="btn sim" id="bSim" ${r === 'SIM' ? 'disabled' : ''}>✅ Vou</button><button class="btn nao" id="bNao" ${r === 'NAO' ? 'disabled' : ''}>❌ Não vou</button></div>
         ${msg ? `<div class="msg">${msg}</div>` : ''}</div>
       <div class="card"><h3 class="ok">✅ Vão (${L.vao.length})</h3>${lista(L.vao)}
-        <h3 class="no" style="margin-top:12px">❌ Não vão (${L.naoVao.length})</h3>${lista(L.naoVao)}</div>`;
+        <h3 class="no" style="margin-top:12px">❌ Não vão (${L.naoVao.length})</h3>${lista(L.naoVao)}
+        <h3 style="margin-top:12px;color:#94a3b8">⏳ Falta responder (${(L.pendentes || []).length})</h3>${lista(L.pendentes || [])}</div>`;
     app.querySelectorAll('.chip').forEach(b => b.onclick = () => { sel = b.dataset.id; LS.set('volei_eu', sel); msg = ''; tela(); });
     document.getElementById('novo').oninput = e => { if (e.target.value) { sel = ''; app.querySelectorAll('.chip.on').forEach(c => c.classList.remove('on')); } };
     document.getElementById('bSim').onclick = () => responder(true);

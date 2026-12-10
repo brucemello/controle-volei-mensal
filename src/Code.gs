@@ -590,18 +590,27 @@ function dataCurta_(data) {
   return DIAS_[new Date(a, m - 1, d).getDay()] + ' – ' + String(d).padStart(2, '0') + '/' + String(m).padStart(2, '0');
 }
 
-function mensagemLista_(data) {
+function mensagemLista_(data, r) {
   const cfg = getConfig();
-  return [
+  r = r || resumoLista_(data);
+  const nomes = a => a.map(x => x.nome + (x.tipo === 'Avulso' ? ' (avulso)' : '')).join(', ');
+  const linhas = [
     `🏐 *${cfg.nomeGrupo || 'Vôlei'} ${dataCurta_(data)}*`,
     `⏰ ${cfg.horario}`,
     `📍 ${cfg.local}`,
     '',
     'Quem vai? Responde aqui 👇',
     linkLista_(data),
-    '',
-    '✅ Vou   ❌ Não vou'
-  ].join('\n');
+    ''
+  ];
+  if (r.vao.length || r.naoVao.length) {
+    linhas.push(`✅ *Vão (${r.vao.length}):* ${nomes(r.vao) || '–'}`);
+    linhas.push(`❌ *Não vão (${r.naoVao.length}):* ${nomes(r.naoVao) || '–'}`);
+    if (r.pendentes.length) linhas.push(`⏳ *Falta responder (${r.pendentes.length}):* ${nomes(r.pendentes)}`);
+  } else {
+    linhas.push('✅ Vou   ❌ Não vou');
+  }
+  return linhas.join('\n');
 }
 
 /** Aba Lista (com login): tudo do dia escolhido no calendário. */
@@ -621,11 +630,18 @@ function getLista(data) {
 
 function resumoLista_(data) {
   const resp = ler_(ABAS.PRES).filter(x => x.Data === data);
-  return {
-    data: data, titulo: dataCurta_(data), link: linkLista_(data), mensagem: mensagemLista_(data),
+  const ref = refDaData_(data);
+  const responderam = new Set(resp.map(x => x.JogadorID));
+  const r = {
+    data: data, titulo: dataCurta_(data), link: linkLista_(data),
     vao: resp.filter(x => x.Vai === 'SIM').map(x => ({ nome: x.Nome, tipo: x.Tipo })),
-    naoVao: resp.filter(x => x.Vai !== 'SIM').map(x => ({ nome: x.Nome, tipo: x.Tipo }))
+    naoVao: resp.filter(x => x.Vai !== 'SIM').map(x => ({ nome: x.Nome, tipo: x.Tipo })),
+    // fixos daquele mês que ainda não responderam
+    pendentes: ler_(ABAS.JOG).filter(j => fixoNoMes_(j, ref) && !responderam.has(j.ID))
+      .map(j => ({ nome: j.Nome, tipo: 'Fixo' })).sort((a, b) => a.nome.localeCompare(b.nome))
   };
+  r.mensagem = mensagemLista_(data, r);
+  return r;
 }
 
 /** Público (página da lista): jogo, quem pode responder e quem já respondeu. Sem telefones. */
@@ -637,7 +653,7 @@ function verLista_(data, k) {
     .sort((a, b) => (a.tipo === 'Fixo' ? 0 : 1) - (b.tipo === 'Fixo' ? 0 : 1) || a.nome.localeCompare(b.nome));
   const r = resumoLista_(data);
   return { data: data, titulo: r.titulo, local: cfg.local, horario: cfg.horario, valor: cfg.valorAvulsoPadrao,
-    pix: cfg.chavePix, grupo: cfg.nomeGrupo, jogadores: jogs, vao: r.vao, naoVao: r.naoVao };
+    pix: cfg.chavePix, grupo: cfg.nomeGrupo, jogadores: jogs, vao: r.vao, naoVao: r.naoVao, pendentes: r.pendentes };
 }
 
 /** Público: responde Vou/Não vou. Avulso (ou nome novo) que vai → entra como avulso do dia. */

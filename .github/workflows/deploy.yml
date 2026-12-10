@@ -45,6 +45,18 @@ jobs:
             exit 0
           fi
           grep -qE "@[0-9]+|Deployed" /tmp/deploy.log
+      - name: Testar o servidor publicado
+        env:
+          DEPLOYMENT_ID: ${{ secrets.DEPLOYMENT_ID || vars.DEPLOYMENT_ID }}
+          URL_FIXA: https://script.google.com/macros/s/AKfycbx6lx75QFYJwC07gYRWsQWnEOUnQsXls0u2KxOJMPLbRiQRVSk5jxd3UNiMFJkHY7yC/exec
+        run: |
+          sleep 5
+          for nome in DEPLOYMENT_ID URL_FIXA; do
+            if [ "$nome" = DEPLOYMENT_ID ]; then u="https://script.google.com/macros/s/$DEPLOYMENT_ID/exec"; else u="$URL_FIXA"; fi
+            [ "$u" = "$URL_FIXA" ] && [ "$nome" = DEPLOYMENT_ID ] && echo "DEPLOYMENT_ID = URL fixa"
+            r=$(curl -sL -m 30 "$u?q=%7B%22acao%22%3A%22ping%22%7D" | head -c 300)
+            echo "$nome -> ${r//$DEPLOYMENT_ID/<id>}"
+          done
 
   pwa-build:
     runs-on: ubuntu-latest
@@ -52,7 +64,7 @@ jobs:
       - uses: actions/checkout@v5
       - name: Montar o app
         env:
-          API_URL: ${{ secrets.API_URL || vars.API_URL }}
+          DEPLOYMENT_ID: ${{ secrets.DEPLOYMENT_ID || vars.DEPLOYMENT_ID }}
         run: ./scripts/build-web.sh
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4

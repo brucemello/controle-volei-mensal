@@ -6,13 +6,13 @@ rm -rf build/web && mkdir -p build/web
 cp -r web/* build/web/
 SHA="${GITHUB_SHA:-$(git rev-parse HEAD 2>/dev/null || echo local)}"
 VER="${SHA:0:7} · $(TZ=America/Sao_Paulo date '+%d/%m %H:%M')"
-python3 - "$VER" "${API_URL:-}" <<'PY'
+python3 - "$VER" "${DEPLOYMENT_ID:-}" <<'PY'
 import sys
 import json, re
 ver, api = sys.argv[1], sys.argv[2]
-m = re.search(r'https://script\.google\.com/macros/s/[\w-]+/exec', api)
-api = m.group(0) if m else ''
-print('API_URL:', 'ok' if api else 'VAZIO')
+api = api.strip()
+api = ('https://script.google.com/macros/s/' + api + '/exec') if re.fullmatch(r'[\w-]{20,}', api) else ''
+print('API_URL:', 'da implantação' if api else 'fixa do config.js')
 s = open('src/Index.html', encoding='utf-8').read()
 head = '''<meta charset="utf-8">
 <title>Vôlei – Cobrança</title>
@@ -33,7 +33,7 @@ marca = '<script>\nlet D = null'
 assert marca in s
 s = s.replace(marca, '<script src="config.js"></script>\n<script>window.VERSAO_WEB = %r;</script>\n<script src="api.js"></script>\n' % ver + marca, 1)
 open('build/web/index.html', 'w', encoding='utf-8').write(s)
-for f, a, b in [('sw.js', '__VERSAO__', ver.replace(' ', ''))]:
+for f, a, b in [('sw.js', '__VERSAO__', ver.replace(' ', ''))] + ([('config.js', 'window.API_URL = ', 'window.API_URL = ' + json.dumps(api) + ' || ')] if api else []):
     p = 'build/web/' + f
     txt = open(p, encoding='utf-8').read()
     assert a in txt, f

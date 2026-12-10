@@ -10,7 +10,7 @@ const ABAS = { CONFIG: 'Config', JOG: 'Jogadores', AVU: 'Avulsos', COB: 'Cobranc
 
 const CABECALHOS = {
   Config: ['Chave', 'Valor', 'Descrição'],
-  Jogadores: ['ID', 'Nome', 'Telefone', 'Tipo', 'Ativo'],
+  Jogadores: ['ID', 'Nome', 'Telefone', 'Tipo', 'Ativo', 'Desde', 'Ate'],
   Avulsos: ['ID', 'Data', 'Ref', 'Nome', 'Telefone', 'Valor', 'Pago'],
   Cobrancas: ['ID', 'Ref', 'JogadorID', 'Nome', 'Telefone', 'Valor', 'Status', 'PagoEm']
 };
@@ -92,12 +92,29 @@ function tz_() { return Session.getScriptTimeZone() || 'America/Sao_Paulo'; }
 function fmtData_(d, p) { return Utilities.formatDate(d, tz_(), p); }
 
 function normaliza_(v, coluna) {
-  if (v instanceof Date) return coluna === 'Ref' ? fmtData_(v, 'yyyy-MM') : fmtData_(v, 'yyyy-MM-dd');
+  if (v instanceof Date) return ['Ref', 'Desde', 'Ate'].indexOf(coluna) >= 0 ? fmtData_(v, 'yyyy-MM') : fmtData_(v, 'yyyy-MM-dd');
   return v;
+}
+
+/** Planilhas criadas antes de uma coluna nova ganham o cabeçalho que falta. */
+function garantirCab_(aba, nomeAba) {
+  const cab = CABECALHOS[nomeAba];
+  const atual = aba.getRange(1, 1, 1, Math.max(aba.getLastColumn(), 1)).getValues()[0];
+  if (cab.length > atual.filter(String).length) {
+    aba.getRange(1, 1, 1, cab.length).setValues([cab]).setFontWeight('bold').setBackground('#1e293b').setFontColor('#fff');
+    aba.getRange(1, 1, aba.getMaxRows(), cab.length).setNumberFormat('@');
+  }
+}
+
+/** Fixo naquele mês? (Ativo + período "fixo desde/até", meses no formato 2026-12) */
+function fixoNoMes_(j, ref) {
+  return j.Tipo === 'Fixo' && String(j.Ativo).toUpperCase() !== 'NAO' &&
+    (!j.Desde || String(j.Desde) <= ref) && (!j.Ate || String(j.Ate) >= ref);
 }
 
 function ler_(nomeAba) {
   const aba = ss_().getSheetByName(nomeAba);
+  if (nomeAba === ABAS.JOG) garantirCab_(aba, nomeAba);
   const vals = aba.getDataRange().getValues();
   const cab = vals.shift();
   return vals
@@ -178,7 +195,7 @@ function vencimentoTexto_(ref, cfg) {
 
 function calcular_(ref) {
   const cfg = getConfig();
-  const fixos = ler_(ABAS.JOG).filter(j => j.Tipo === 'Fixo' && String(j.Ativo).toUpperCase() !== 'NAO');
+  const fixos = ler_(ABAS.JOG).filter(j => fixoNoMes_(j, ref));
   const avulsos = ler_(ABAS.AVU).filter(a => a.Ref === ref);
   const totalAvulsos = avulsos.reduce((s, a) => s + num_(a.Valor), 0);
   const restante = Math.max(0, cfg.valorQuadra - totalAvulsos);
@@ -209,6 +226,7 @@ function getPainel(ref) {
     restante: c.restante,
     sobra: c.sobra,
     qtdFixos: c.fixos.length,
+    fixosIds: c.fixos.map(f => f.ID),
     recebido: pagos.reduce((s, x) => s + num_(x.Valor), 0) +
               c.avulsos.filter(a => a.Pago === 'SIM').reduce((s, a) => s + num_(a.Valor), 0),
     mensagemGrupo: montarMensagem_(ref),
@@ -224,7 +242,9 @@ function salvarJogador(j) {
     Nome: j.Nome.trim(),
     Telefone: telBR_(j.Telefone),
     Tipo: j.Tipo || 'Fixo',
-    Ativo: j.Ativo || 'SIM'
+    Ativo: j.Ativo || 'SIM',
+    Desde: /^\d{4}-\d{2}$/.test(j.Desde || '') ? j.Desde : '',
+    Ate: /^\d{4}-\d{2}$/.test(j.Ate || '') ? j.Ate : ''
   });
   return getPainel(j.ref);
 }
@@ -247,11 +267,11 @@ function salvarJogadores(lista, ref) {
     const nome = String(j.Nome || '').trim(), tel = telBR_(j.Telefone);
     if (!nome || nomes.has(nome.toLowerCase()) || (tel && tels.has(tel))) return;
     nomes.add(nome.toLowerCase()); if (tel) tels.add(tel);
-    linhas.push([novoId_(), nome, tel, j.Tipo === 'Avulso' ? 'Avulso' : 'Fixo', 'SIM']);
+    linhas.push([novoId_(), nome, tel, j.Tipo === 'Avulso' ? 'Avulso' : 'Fixo', 'SIM', '', '']);
   });
   if (linhas.length) {
     const aba = ss_().getSheetByName(ABAS.JOG);
-    aba.getRange(aba.getLastRow() + 1, 1, linhas.length, 5).setNumberFormat('@').setValues(linhas);
+    aba.getRange(aba.getLastRow() + 1, 1, linhas.length, 7).setNumberFormat('@').setValues(linhas);
   }
   const painel = getPainel(ref);
   painel.importados = linhas.length;

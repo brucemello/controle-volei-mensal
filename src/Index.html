@@ -124,6 +124,11 @@
         <div><label>Tipo</label><select id="jTipo"><option>Fixo</option><option>Avulso</option></select></div>
         <div><label>Ativo</label><select id="jAtivo"><option value="SIM">Sim</option><option value="NAO">Não</option></select></div>
       </div>
+      <div class="grid" id="jPeriodo">
+        <div><label>Fixo a partir de</label><input id="jDesde" type="month"></div>
+        <div><label>Fixo até (saiu)</label><input id="jAte" type="month"></div>
+      </div>
+      <small style="color:var(--mut)">Deixe em branco se for fixo sempre. Ex.: entrou em dezembro → "a partir de" dez/2026.</small>
       <button class="btn pri" onclick="salvarJogador()">Salvar</button>
       <button class="btn sec" onclick="limparJog()">Limpar</button>
     </div>
@@ -215,7 +220,7 @@ function render(d) {
 
   // quem pagou: sempre lista os fixos (com cobrança gerada ou não)
   const cobPorJog = {}; d.cobrancas.forEach(c => cobPorJog[c.JogadorID] = c);
-  const fixos = d.jogadores.filter(j => j.Tipo === 'Fixo' && j.Ativo !== 'NAO');
+  const fixos = d.jogadores.filter(j => (d.fixosIds || []).indexOf(j.ID) >= 0);
   const linhasCob = fixos.map(j => cobPorJog[j.ID] || { JogadorID: j.ID, Nome: j.Nome, Telefone: j.Telefone, Valor: d.porFixo, Status: 'Pendente' })
     .concat(d.cobrancas.filter(c => !fixos.some(j => j.ID === c.JogadorID)))
     .sort((a, b) => (a.Status === 'Pago') - (b.Status === 'Pago') || a.Nome.localeCompare(b.Nome));
@@ -241,7 +246,7 @@ function render(d) {
   const jogs = [...d.jogadores].sort((a, b) => (a.Tipo + a.Nome).localeCompare(b.Tipo + b.Nome));
   $('listaJog').innerHTML = jogs.length ? jogs.map(j => `
     <div class="row">
-      <div class="n"><div>${esc(j.Nome)}<span class="tag">${j.Tipo}</span>${j.Ativo === 'NAO' ? '<span class="tag">inativo</span>' : ''}</div><small>${esc(j.Telefone || 'sem telefone')}</small></div>
+      <div class="n"><div>${esc(j.Nome)}<span class="tag">${j.Tipo}</span>${j.Ativo === 'NAO' ? '<span class="tag">inativo</span>' : ''}${j.Tipo === 'Fixo' && j.Desde ? '<span class="tag">desde ' + mesTxt(j.Desde) + '</span>' : ''}${j.Tipo === 'Fixo' && j.Ate ? '<span class="tag">até ' + mesTxt(j.Ate) + '</span>' : ''}</div><small>${esc(j.Telefone || 'sem telefone')}</small></div>
       <button class="ico" onclick="editJog('${j.ID}')">✏️</button>
       <button class="ico" onclick="delJog('${j.ID}')">🗑️</button>
     </div>`).join('') : '<div class="vazio">Cadastre os jogadores fixos e avulsos.</div>';
@@ -271,6 +276,7 @@ async function cobrarJog(jogId) {
 async function toggleAvu(id) { render(await api('alternarAvulsoPago', id, REF)); }
 async function delAvu(id) { if (confirm('Remover este avulso?')) render(await api('removerAvulso', id, REF)); }
 // depois de um await o iPhone bloqueia window.open; navegar abre o WhatsApp direto
+function mesTxt(r) { const m = ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez']; const [a, n] = String(r).split('-'); return m[+n - 1] + '/' + a.slice(2); }
 function abrirWa(url) { location.href = url; }
 function enviarGrupo() { abrirWa('https://wa.me/?text=' + encodeURIComponent(D.mensagemGrupo)); }
 function copiar() { navigator.clipboard.writeText(D.mensagemGrupo).then(() => toast('Mensagem copiada')); }
@@ -305,15 +311,15 @@ async function lancarAvulso() {
 }
 async function salvarJogador() {
   if (!$('jNome').value.trim()) return toast('Informe o nome');
-  render(await api('salvarJogador', { ID: $('jId').value, Nome: $('jNome').value, Telefone: $('jTel').value, Tipo: $('jTipo').value, Ativo: $('jAtivo').value, ref: REF }));
+  render(await api('salvarJogador', { ID: $('jId').value, Nome: $('jNome').value, Telefone: $('jTel').value, Tipo: $('jTipo').value, Ativo: $('jAtivo').value, Desde: $('jDesde').value, Ate: $('jAte').value, ref: REF }));
   limparJog(); toast('Jogador salvo');
 }
 function editJog(id) {
   const j = D.jogadores.find(x => x.ID === id);
-  $('jId').value = j.ID; $('jNome').value = j.Nome; $('jTel').value = j.Telefone; $('jTipo').value = j.Tipo; $('jAtivo').value = j.Ativo || 'SIM';
+  $('jId').value = j.ID; $('jNome').value = j.Nome; $('jTel').value = j.Telefone; $('jTipo').value = j.Tipo; $('jAtivo').value = j.Ativo || 'SIM'; $('jDesde').value = j.Desde || ''; $('jAte').value = j.Ate || '';
   $('jTitulo').textContent = 'Editar jogador'; window.scrollTo(0, 0);
 }
-function limparJog() { ['jId', 'jNome', 'jTel'].forEach(i => $(i).value = ''); $('jTipo').value = 'Fixo'; $('jAtivo').value = 'SIM'; $('jTitulo').textContent = 'Novo jogador'; }
+function limparJog() { ['jId', 'jNome', 'jTel', 'jDesde', 'jAte'].forEach(i => $(i).value = ''); $('jTipo').value = 'Fixo'; $('jAtivo').value = 'SIM'; $('jTitulo').textContent = 'Novo jogador'; }
 async function delJog(id) { if (confirm('Remover jogador?')) render(await api('removerJogador', id, REF)); }
 async function salvarCfg() {
   await api('salvarConfig', {

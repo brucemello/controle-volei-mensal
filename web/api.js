@@ -16,7 +16,8 @@
   let logando = false;
 
   async function post(body) {
-    const r = await fetch(apiUrl(), { method: 'POST', body: JSON.stringify(body), redirect: 'follow' });
+    // GET com a requisição na URL: o mesmo caminho do teste ?ping (o POST falhava no Safari)
+    const r = await fetch(apiUrl() + '?q=' + encodeURIComponent(JSON.stringify(body)), { redirect: 'follow' });
     if (!r.ok) throw new Error('Servidor respondeu ' + r.status);
     return r.json();
   }

@@ -65,6 +65,12 @@ function criarGatilho() {
 
 /** O app agora é um PWA no GitHub Pages; este endereço serve a API (doPost em Api.gs). */
 function doGet(e) {
+  if (e && e.parameter && e.parameter.q) {
+    let out;
+    try { out = { ok: true, r: rotear_(JSON.parse(e.parameter.q)) }; }
+    catch (err) { out = { ok: false, erro: String((err && err.message) || err).replace(/^Error:\s*/, '') }; }
+    return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
+  }
   if (e && e.parameter && e.parameter.ping !== undefined) {
     return ContentService.createTextOutput(JSON.stringify({ ok: true, app: 'volei' })).setMimeType(ContentService.MimeType.JSON);
   }

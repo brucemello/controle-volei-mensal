@@ -21,8 +21,8 @@ jobs:
   apps-script:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 20
       - name: Instalar clasp
@@ -46,20 +46,25 @@ jobs:
           fi
           grep -qi "Deployed" /tmp/deploy.log
 
-  pwa:
+  pwa-build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Montar o app
         env:
           API_URL: ${{ secrets.API_URL || vars.API_URL }}
         run: ./scripts/build-web.sh
       - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v4
         with:
           path: build/web
+
+  pwa:
+    needs: pwa-build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
       - id: deploy
         uses: actions/deploy-pages@v4

@@ -117,6 +117,14 @@
       <button class="btn pri" onclick="salvarJogador()">Salvar</button>
       <button class="btn sec" onclick="limparJog()">Limpar</button>
     </div>
+    <div class="card">
+      <h3>📇 Importar dos contatos</h3>
+      <small style="color:var(--mut)" id="impDica"></small>
+      <button class="btn pri" id="btnContatos" onclick="escolherContatos()" style="display:none">Escolher na agenda</button>
+      <label class="btn sec" style="display:block;text-align:center;box-sizing:border-box">Abrir arquivo de contatos (.vcf)
+        <input type="file" accept=".vcf,text/vcard,text/x-vcard" multiple style="display:none" onchange="lerVcf(this)"></label>
+      <div id="impLista"></div>
+    </div>
     <div class="card"><h3>Jogadores</h3><div id="listaJog"></div></div>
   </section>
 
@@ -271,6 +279,66 @@ async function salvarCfg() {
   toast('Configurações salvas'); carregar(REF);
 }
 
+
+// ---------- importar contatos
+const temPicker = 'contacts' in navigator && 'ContactsManager' in window;
+let IMP = [];
+function dicaImport() {
+  $('btnContatos').style.display = temPicker ? 'block' : 'none';
+  $('impDica').innerHTML = temPicker ? 'Escolha várias pessoas de uma vez na agenda do celular.'
+    : 'No iPhone: abra <b>Contatos</b>, toque em <b>Listas</b>, crie uma lista "Vôlei" com a galera, segure a lista › <b>Exportar</b> › <b>Salvar em Arquivos</b>. Depois abra o arquivo aqui.';
+}
+async function escolherContatos() {
+  try {
+    const cs = await navigator.contacts.select(['name', 'tel'], { multiple: true });
+    mostrarImport(cs.map(c => ({ Nome: (c.name || [])[0] || '', Telefone: (c.tel || [])[0] || '' })));
+  } catch (e) { toast('Não foi possível abrir a agenda'); }
+}
+function parseVcf(txt) {
+  const out = [];
+  txt.replace(/\r?\n[ \t]/g, '').split(/BEGIN:VCARD/i).slice(1).forEach(b => {
+    const linhas = b.split(/\r?\n/);
+    const val = l => l.slice(l.indexOf(':') + 1).trim();
+    const fn = linhas.find(l => /^FN[;:]/i.test(l));
+    const n = linhas.find(l => /^N[;:]/i.test(l));
+    let nome = fn ? val(fn) : (n ? val(n).split(';').slice(0, 2).reverse().join(' ').trim() : '');
+    nome = nome.replace(/\\,/g, ',');
+    const tels = linhas.filter(l => /^(item\d+\.)?TEL[;:]/i.test(l));
+    const cel = tels.find(l => /CELL|IPHONE|MOBILE/i.test(l)) || tels[0];
+    if (nome) out.push({ Nome: nome, Telefone: cel ? val(cel) : '' });
+  });
+  return out;
+}
+async function lerVcf(inp) {
+  let lista = [];
+  for (const f of inp.files) lista = lista.concat(parseVcf(await f.text()));
+  inp.value = '';
+  if (!lista.length) return toast('Nenhum contato encontrado no arquivo');
+  mostrarImport(lista);
+}
+function mostrarImport(lista) {
+  const tel = t => String(t || '').replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '');
+  const ja = new Set(D.jogadores.map(j => tel(j.Telefone)).filter(Boolean));
+  const nomes = new Set(D.jogadores.map(j => j.Nome.toLowerCase()));
+  IMP = lista.filter(c => c.Nome).map(c => ({ Nome: c.Nome.trim(), Telefone: tel(c.Telefone), Tipo: 'Fixo' }))
+    .filter(c => !nomes.has(c.Nome.toLowerCase()) && !(c.Telefone && ja.has(c.Telefone)));
+  if (!IMP.length) { $('impLista').innerHTML = ''; return toast('Todos já estão cadastrados'); }
+  $('impLista').innerHTML = '<h3 style="margin-top:14px">' + IMP.length + ' contato(s)</h3>' + IMP.map((c, i) => `
+    <div class="row">
+      <input type="checkbox" checked id="imp${i}" style="width:22px;height:22px;margin:0">
+      <div class="n"><div>${esc(c.Nome)}</div><small>${esc(c.Telefone || 'sem telefone')}</small></div>
+      <select id="impT${i}" style="width:auto;margin:0;padding:8px"><option>Fixo</option><option>Avulso</option></select>
+    </div>`).join('') +
+    '<button class="btn pri" onclick="confirmarImport()">Cadastrar selecionados</button>';
+}
+async function confirmarImport() {
+  const sel = IMP.map((c, i) => ({ ...c, Tipo: $('impT' + i).value, ok: $('imp' + i).checked })).filter(c => c.ok);
+  if (!sel.length) return toast('Nenhum selecionado');
+  const d = await api('salvarJogadores', sel, REF);
+  render(d); $('impLista').innerHTML = ''; IMP = [];
+  toast(d.importados + ' jogador(es) cadastrado(s)');
+}
+dicaImport();
 if (window.PWA) { $('btnSair').style.display = 'block'; $('versao').textContent = 'versão ' + window.PWA.versao; }
 window.iniciar = () => carregar(REF);
 carregar();

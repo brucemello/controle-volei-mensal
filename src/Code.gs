@@ -221,11 +221,40 @@ function salvarJogador(j) {
     _linha: existente ? existente._linha : null,
     ID: j.ID || novoId_(),
     Nome: j.Nome.trim(),
-    Telefone: String(j.Telefone || '').replace(/\D/g, ''),
+    Telefone: telBR_(j.Telefone),
     Tipo: j.Tipo || 'Fixo',
     Ativo: j.Ativo || 'SIM'
   });
   return getPainel(j.ref);
+}
+
+/** Telefone só com DDD + número (sem 55, sem 0 da operadora). */
+function telBR_(t) {
+  let d = String(t || '').replace(/\D/g, '');
+  if (d.length >= 12 && d.startsWith('55')) d = d.slice(2);
+  if (d.length === 11 && d.startsWith('0')) d = d.slice(1);
+  return d;
+}
+
+/** Importação em lote (contatos do celular). Ignora quem já está cadastrado (mesmo telefone ou nome). */
+function salvarJogadores(lista, ref) {
+  const atuais = ler_(ABAS.JOG);
+  const tels = new Set(atuais.map(j => telBR_(j.Telefone)).filter(Boolean));
+  const nomes = new Set(atuais.map(j => String(j.Nome).trim().toLowerCase()));
+  const linhas = [];
+  (lista || []).forEach(j => {
+    const nome = String(j.Nome || '').trim(), tel = telBR_(j.Telefone);
+    if (!nome || nomes.has(nome.toLowerCase()) || (tel && tels.has(tel))) return;
+    nomes.add(nome.toLowerCase()); if (tel) tels.add(tel);
+    linhas.push([novoId_(), nome, tel, j.Tipo === 'Avulso' ? 'Avulso' : 'Fixo', 'SIM']);
+  });
+  if (linhas.length) {
+    const aba = ss_().getSheetByName(ABAS.JOG);
+    aba.getRange(aba.getLastRow() + 1, 1, linhas.length, 5).setNumberFormat('@').setValues(linhas);
+  }
+  const painel = getPainel(ref);
+  painel.importados = linhas.length;
+  return painel;
 }
 
 function removerJogador(id, ref) { apagarLinha_(ABAS.JOG, id); return getPainel(ref); }

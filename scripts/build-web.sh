@@ -8,7 +8,11 @@ SHA="${GITHUB_SHA:-$(git rev-parse HEAD 2>/dev/null || echo local)}"
 VER="${SHA:0:7} · $(TZ=America/Sao_Paulo date '+%d/%m %H:%M')"
 python3 - "$VER" "${API_URL:-}" <<'PY'
 import sys
+import json, re
 ver, api = sys.argv[1], sys.argv[2]
+m = re.search(r'https://script\.google\.com/macros/s/[\w-]+/exec', api)
+api = m.group(0) if m else ''
+print('API_URL:', 'ok' if api else 'VAZIO')
 s = open('src/Index.html', encoding='utf-8').read()
 head = '''<meta charset="utf-8">
 <title>Vôlei – Cobrança</title>
@@ -29,9 +33,11 @@ marca = '<script>\nlet D = null'
 assert marca in s
 s = s.replace(marca, '<script src="config.js"></script>\n<script>window.VERSAO_WEB = %r;</script>\n<script src="api.js"></script>\n' % ver + marca, 1)
 open('build/web/index.html', 'w', encoding='utf-8').write(s)
-for f, a, b in [('sw.js', '__VERSAO__', ver.replace(' ', '')), ('config.js', '__API_URL__', api)]:
+for f, a, b in [('sw.js', '__VERSAO__', ver.replace(' ', '')), ('config.js', "'__API_URL__'", json.dumps(api))]:
     p = 'build/web/' + f
-    open(p, 'w', encoding='utf-8').write(open(p, encoding='utf-8').read().replace(a, b))
+    txt = open(p, encoding='utf-8').read()
+    assert a in txt, f
+    open(p, 'w', encoding='utf-8').write(txt.replace(a, b))
 print('build/web pronto · ' + ver)
 PY
 touch build/web/.nojekyll

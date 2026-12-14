@@ -45,6 +45,8 @@
   pre{white-space:pre-wrap;background:var(--bg);border-radius:10px;padding:12px;font-size:13px;margin:0;max-height:260px;overflow:auto}
   .toast{position:fixed;top:14px;left:50%;transform:translateX(-50%);background:#111;color:#fff;padding:10px 16px;border-radius:10px;opacity:0;transition:.3s;z-index:9;font-size:14px}
   .toast.on{opacity:1}
+.sync{position:fixed;top:calc(8px + env(safe-area-inset-top));right:12px;background:var(--card);border:1px solid var(--line);color:var(--mut);font-size:12px;padding:4px 10px;border-radius:999px;opacity:0;transition:.2s;z-index:7}
+  .sync.on{opacity:1}
   .load{position:fixed;inset:0;background:rgba(15,23,42,.6);display:none;align-items:center;justify-content:center;font-size:30px;z-index:8}
   .load.on{display:flex}
   .vazio{color:var(--mut);text-align:center;padding:14px 0}
@@ -251,6 +253,7 @@
 
 <div class="toast" id="toast"></div>
 <div class="load" id="load">🏐</div>
+<div class="sync" id="sync">salvando…</div>
 
 <script>
 let D = null, REF = null;
@@ -266,6 +269,21 @@ function api(fn, ...args) {
       .withFailureHandler(e => { $('load').classList.remove('on'); toast('Erro: ' + e.message); err(e); })[fn](...args);
   });
 }
+// em segundo plano: sem tela de carregando (a tela já foi atualizada antes)
+function apiBg(fn, ...args) {
+  $('sync').classList.add('on'); PEND++;
+  return new Promise((ok, err) => {
+    const fim = () => { if (--PEND <= 0) { PEND = 0; $('sync').classList.remove('on'); } };
+    google.script.run
+      .withSuccessHandler(r => { fim(); ok(r); })
+      .withFailureHandler(e => { fim(); toast('Erro: ' + e.message); err(e); })[fn](...args);
+  });
+}
+let PEND = 0, SEQ = 0;
+const cache = {
+  get(k) { try { return JSON.parse(localStorage.getItem('vo_p_' + k) || 'null'); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem('vo_p_' + k, JSON.stringify(v)); } catch (e) { } }
+};
 function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('on'); setTimeout(() => el.classList.remove('on'), 2200); }
 function aba(t) {
   document.querySelectorAll('.tab').forEach(s => s.classList.toggle('on', s.id === 't-' + t));
@@ -278,10 +296,19 @@ function mudaMes(d) {
   const dt = new Date(a, m - 1 + d, 1);
   carregar(dt.getFullYear() + '-' + String(dt.getMonth() + 1).padStart(2, '0'));
 }
-async function carregar(ref) { render(await api('getPainel', ref || null)); }
+// abre na hora com os últimos dados guardados no celular e atualiza em segundo plano
+async function carregar(ref) {
+  const k = ref || cache.get('ultimo');
+  const c = k ? cache.get(k) : null;
+  if (c) render(c);
+  const seq = ++SEQ;
+  const d = await (c ? apiBg : api)('getPainel', ref || null);
+  if (seq === SEQ) render(d);
+}
 
 function render(d) {
   D = d; REF = d.ref;
+  cache.set(d.ref, d); cache.set('ultimo', d.ref);
   $('mesNome').textContent = d.nomeMes;
   document.querySelectorAll('.mesTxt').forEach(e => e.textContent = d.nomeMes);
   $('kPorFixo').textContent = brl(d.porFixo);
@@ -346,14 +373,30 @@ function render(d) {
 // ações
 async function gerar() { render(await api('gerarCobranca', REF)); toast('Cobrança atualizada'); }
 async function togglePago(id) { render(await api('alternarPago', id, REF)); }
-async function togglePagoJog(jogId) { render(await api('alternarPagoJogador', jogId, REF)); }
+// marca/desmarca na hora; o servidor confirma em segundo plano
+async function togglePagoJog(jogId) {
+  const hoje = new Date().toISOString().slice(0, 10);
+  let c = D.cobrancas.find(x => x.JogadorID === jogId);
+  if (!c) { const j = D.jogadores.find(x => x.ID === jogId); c = { ID: 'tmp' + jogId, JogadorID: jogId, Nome: j.Nome, Telefone: j.Telefone, Valor: D.porFixo, Status: 'Pendente' }; D.cobrancas.push(c); }
+  const pago = c.Status !== 'Pago';
+  c.Status = pago ? 'Pago' : 'Pendente'; c.PagoEm = pago ? hoje : '';
+  D.recebido += (pago ? 1 : -1) * Number(c.Valor || 0);
+  render(D);
+  const seq = ++SEQ;
+  try { const d = await apiBg('alternarPagoJogador', jogId, REF); if (seq === SEQ) render(d); } catch (e) { carregar(REF); }
+}
 function enviarPendentes() { abrirWa('https://wa.me/?text=' + encodeURIComponent(D.mensagemPendentes)); }
 async function cobrarJog(jogId) {
   let c = D.cobrancas.find(x => x.JogadorID === jogId);
   if (!c) { render(await api('gerarCobranca', REF)); c = D.cobrancas.find(x => x.JogadorID === jogId); }
   if (c) cobrar(c.ID);
 }
-async function toggleAvu(id) { render(await api('alternarAvulsoPago', id, REF)); }
+async function toggleAvu(id) {
+  const a = D.avulsos.find(x => x.ID === id);
+  if (a) { a.Pago = a.Pago === 'SIM' ? 'NAO' : 'SIM'; D.recebido += (a.Pago === 'SIM' ? 1 : -1) * Number(a.Valor || 0); render(D); }
+  const seq = ++SEQ;
+  try { const d = await apiBg('alternarAvulsoPago', id, REF); if (seq === SEQ) render(d); } catch (e) { carregar(REF); }
+}
 async function delAvu(id) { if (confirm('Remover este avulso?')) render(await api('removerAvulso', id, REF)); }
 // depois de um await o iPhone bloqueia window.open; navegar abre o WhatsApp direto
 function mesTxt(r) { const m = ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez']; const [a, n] = String(r).split('-'); return m[+n - 1] + '/' + a.slice(2); }

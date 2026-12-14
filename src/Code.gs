@@ -90,8 +90,10 @@ function doGet(e) {
 // ============================== HELPERS ==============================
 
 function ss_() {
+  if (SS_MEMO_) return SS_MEMO_;
   const id = PropertiesService.getScriptProperties().getProperty('SS_ID');
-  return id ? SpreadsheetApp.openById(id) : SpreadsheetApp.getActiveSpreadsheet();
+  SS_MEMO_ = id ? SpreadsheetApp.openById(id) : SpreadsheetApp.getActiveSpreadsheet();
+  return SS_MEMO_;
 }
 
 function tz_() { return Session.getScriptTimeZone() || 'America/Sao_Paulo'; }
@@ -103,8 +105,15 @@ function normaliza_(v, coluna) {
   return v;
 }
 
+// Memória por execução: cada aba é lida da planilha UMA vez por pedido (antes eram ~25 leituras).
+let MEMO_ = {};
+const ABAS_MEMO_ = {};
+let SS_MEMO_ = null, CAB_OK_ = false;
+function sujo_(nomeAba) { if (nomeAba) delete MEMO_['L:' + nomeAba]; else MEMO_ = {}; }
+
 /** Pega a aba; cria (com cabeçalho) se ainda não existir. */
 function aba_(nome) {
+  if (ABAS_MEMO_[nome]) return ABAS_MEMO_[nome];
   const ss = ss_();
   let aba = ss.getSheetByName(nome);
   if (!aba && CABECALHOS[nome]) {
@@ -114,6 +123,7 @@ function aba_(nome) {
     aba.setFrozenRows(1);
     aba.getRange('A:Z').setNumberFormat('@');
   }
+  if (aba) ABAS_MEMO_[nome] = aba;
   return aba;
 }
 
@@ -134,17 +144,21 @@ function fixoNoMes_(j, ref) {
 }
 
 function ler_(nomeAba) {
-  const aba = aba_(nomeAba);
-  if (nomeAba === ABAS.JOG) garantirCab_(aba, nomeAba);
-  const vals = aba.getDataRange().getValues();
-  const cab = vals.shift();
-  return vals
-    .map((linha, i) => {
-      const o = { _linha: i + 2 };
-      cab.forEach((c, j) => (o[c] = normaliza_(linha[j], c)));
-      return o;
-    })
-    .filter(o => o.ID !== '' && o.ID !== undefined);
+  const k = 'L:' + nomeAba;
+  if (!MEMO_[k]) {
+    const aba = aba_(nomeAba);
+    if (nomeAba === ABAS.JOG && !CAB_OK_) { garantirCab_(aba, nomeAba); CAB_OK_ = true; }
+    const vals = aba.getDataRange().getValues();
+    const cab = vals.shift();
+    MEMO_[k] = vals
+      .map((linha, i) => {
+        const o = { _linha: i + 2 };
+        cab.forEach((c, j) => (o[c] = normaliza_(linha[j], c)));
+        return o;
+      })
+      .filter(o => o.ID !== '' && o.ID !== undefined);
+  }
+  return MEMO_[k].map(o => Object.assign({}, o)); // cópia: quem altera não suja a memória
 }
 
 function escreverLinha_(nomeAba, obj) {
@@ -153,11 +167,12 @@ function escreverLinha_(nomeAba, obj) {
   const linha = cab.map(c => (obj[c] === undefined ? '' : String(obj[c])));
   if (obj._linha) aba.getRange(obj._linha, 1, 1, cab.length).setValues([linha]);
   else aba.appendRow(linha);
+  sujo_(nomeAba);
 }
 
 function apagarLinha_(nomeAba, id) {
   const item = ler_(nomeAba).find(o => String(o.ID) === String(id));
-  if (item) aba_(nomeAba).deleteRow(item._linha);
+  if (item) { aba_(nomeAba).deleteRow(item._linha); sujo_(nomeAba); }
 }
 
 function novoId_() { return Utilities.getUuid().slice(0, 8); }
@@ -170,6 +185,7 @@ function num_(v) {
 function brl_(v) { return 'R$ ' + num_(v).toFixed(2).replace('.', ','); }
 
 function getConfig() {
+  if (MEMO_.cfg) return Object.assign({}, MEMO_.cfg);
   const cfg = {};
   CONFIG_PADRAO.forEach(([k, v]) => (cfg[k] = v));
   const aba = ss_().getSheetByName(ABAS.CONFIG);
@@ -179,10 +195,12 @@ function getConfig() {
   cfg.diasAntes = parseInt(cfg.diasAntes, 10) || 3;
   cfg.valorAvulsoPadrao = num_(cfg.valorAvulsoPadrao);
   cfg.arredondar = String(cfg.arredondar).toUpperCase().startsWith('S');
-  return cfg;
+  MEMO_.cfg = cfg;
+  return Object.assign({}, cfg);
 }
 
 function salvarConfig(novo) {
+  delete MEMO_.cfg;
   const aba = ss_().getSheetByName(ABAS.CONFIG);
   const vals = aba.getDataRange().getValues();
   Object.keys(novo).forEach(k => {
@@ -297,6 +315,7 @@ function salvarJogadores(lista, ref) {
   if (linhas.length) {
     const aba = ss_().getSheetByName(ABAS.JOG);
     aba.getRange(aba.getLastRow() + 1, 1, linhas.length, 7).setNumberFormat('@').setValues(linhas);
+    sujo_(ABAS.JOG);
   }
   const painel = getPainel(ref);
   painel.importados = linhas.length;
@@ -329,6 +348,7 @@ function lancarAvulsos(lista, ref) {
   if (linhas.length) {
     const aba = ss_().getSheetByName(ABAS.AVU);
     aba.getRange(aba.getLastRow() + 1, 1, linhas.length, 7).setNumberFormat('@').setValues(linhas);
+    sujo_(ABAS.AVU);
     if (ler_(ABAS.COB).some(x => x.Ref === ref)) gerarCobranca(ref);
   }
   return getPainel(ref);

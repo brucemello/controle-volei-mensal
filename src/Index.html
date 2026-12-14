@@ -633,7 +633,7 @@ function enviarLista() { abrirWa('https://wa.me/?text=' + encodeURIComponent(LS.
 function copiarLista(o) { navigator.clipboard.writeText(o === 'link' ? LS.link : LS.mensagem).then(() => toast(o === 'link' ? 'Link copiado' : 'Mensagem copiada')); }
 
 // ---------- pagamento da quadra
-let QD_ARQ = null;
+let QD_ARQ = null, QD_LINK = ''; // QD_LINK: comprovante guardado ao corrigir
 // Um pagamento só conta para a quadra de um mês a partir de 15 dias antes do vencimento (igual ao servidor).
 const DIAS_ANTECIPA_QUADRA = 15;
 const p2 = n => String(n).padStart(2, '0');
@@ -664,13 +664,14 @@ function desenharQuadra(d) {
   }
   if (!$('qdData').value) $('qdData').value = hojeIso();
   if (!$('qdValor').value) $('qdValor').value = d.cfg.valorQuadra;
+  $('qdArqLbl').firstChild.textContent = QD_ARQ ? $('qdArqLbl').firstChild.textContent : (QD_LINK ? '📎 Comprovante anterior mantido (toque para trocar) ' : '📎 Anexar comprovante (foto ou PDF) ');
   const saldo = d.recebido - (q.pago ? q.valor : 0);
   $('qdPago').innerHTML = q.pago ? `
     <div class="row"><div class="n"><div style="color:var(--ok)">✅ Pago em ${String(q.pagoEm).split('-').reverse().join('/')}</div>
       <small>${brl(q.valor)}${q.obs ? ' · ' + esc(q.obs) : ''}</small></div>
       ${q.comprovante ? `<button class="pill pago" onclick="window.open('${q.comprovante}', '_blank')">📎 Comprovante</button>` : ''}</div>
     <div class="row"><div class="n"><small>Recebido do grupo ${brl(d.recebido)} − quadra ${brl(q.valor)}</small><div>Saldo do mês: <b style="color:${saldo >= 0 ? 'var(--ok)' : 'var(--warn)'}">${brl(saldo)}</b></div></div></div>
-    <button class="btn sec" onclick="desfazerQuadra()">Corrigir / desfazer</button>`
+    <button class="btn sec" onclick="desfazerQuadra()">Corrigir / mover para outro mês</button>`
     : `<div class="vazio" style="padding:6px 0 10px">⏳ Pagamento da quadra de ${d.nomeMes} ainda não registrado.</div>`;
 }
 function arquivoQuadra(inp) {
@@ -700,15 +701,18 @@ async function pagarQuadra() {
     if (!confirm(`Um pagamento de ${dataBR(data)} é da quadra de ${nomeRef(certo)}, não de ${D.nomeMes} (que vence em ${D.vencimento}).\n\nRegistrar na quadra de ${nomeRef(certo)}?`)) return;
     ref = certo;
   }
-  const d = await api('registrarPagamentoQuadra', { Ref: ref, PagoEm: data, Valor: $('qdValor').value, Obs: $('qdObs').value, arquivo: QD_ARQ }, ref);
-  QD_ARQ = null; $('qdArq').value = ''; $('qdObs').value = ''; $('qdArqLbl').firstChild.textContent = '📎 Anexar comprovante (foto ou PDF) ';
+  const d = await api('registrarPagamentoQuadra', { Ref: ref, PagoEm: data, Valor: $('qdValor').value, Obs: $('qdObs').value, arquivo: QD_ARQ, ComprovanteUrl: QD_ARQ ? '' : QD_LINK }, ref);
+  QD_ARQ = null; QD_LINK = ''; $('qdArq').value = ''; $('qdObs').value = ''; $('qdArqLbl').firstChild.textContent = '📎 Anexar comprovante (foto ou PDF) ';
   render(d); toast('Pagamento da quadra de ' + d.nomeMes + ' registrado');
 }
 async function desfazerQuadra() {
   const q = D.quadra;
-  if (!confirm('Desfazer o registro? (o comprovante continua no Drive)')) return;
-  $('qdData').value = q.pagoEm; $('qdValor').value = q.valor; $('qdObs').value = q.obs || '';
-  render(await api('removerPagamentoQuadra', REF));
+  if (!confirm('Tirar o pagamento de ' + D.nomeMes + '?\n\nOs dados e o comprovante voltam para o formulário para você lançar de novo (no mês certo).')) return;
+  $('qdData').value = q.pagoEm; $('qdValor').value = q.valor; $('qdObs').value = q.obs || ''; QD_LINK = q.comprovante || '';
+  const certo = refDoPagamento(q.pagoEm);
+  const d = await api('removerPagamentoQuadra', REF);
+  if (certo !== d.ref) { toast('Abrindo a quadra de ' + nomeRef(certo)); carregar(certo); }
+  else { render(d); toast('Confira os dados e toque em Registrar'); }
 }
 dicaImport();
 $('aNome').addEventListener('input', atualizarBtnLancar);

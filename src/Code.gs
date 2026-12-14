@@ -775,7 +775,8 @@ function registrarPagamentoQuadra(p, ref) {
       ' é da quadra de ' + nomeMes_(refDoPagamentoQuadra_(pagoEm)) + '.');
   }
   const atual = ler_(ABAS.QUADRA).find(x => x.Ref === ref);
-  let link = atual ? atual.Comprovante : '';
+  // ao corrigir/mover, o app manda o link do comprovante que já estava no Drive
+  let link = (atual && atual.Comprovante) || (/^https:\/\/drive\.google\.com\//.test(String(p.ComprovanteUrl || '')) ? p.ComprovanteUrl : '');
   if (p.arquivo && p.arquivo.base64) {
     const tipo = String(p.arquivo.tipo || 'image/jpeg');
     const ext = tipo.indexOf('pdf') >= 0 ? 'pdf' : 'jpg';

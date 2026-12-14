@@ -634,10 +634,35 @@ function copiarLista(o) { navigator.clipboard.writeText(o === 'link' ? LS.link :
 
 // ---------- pagamento da quadra
 let QD_ARQ = null;
+// Um pagamento só conta para a quadra de um mês a partir de 15 dias antes do vencimento (igual ao servidor).
+const DIAS_ANTECIPA_QUADRA = 15;
+const p2 = n => String(n).padStart(2, '0');
+const isoLocal = dt => dt.getFullYear() + '-' + p2(dt.getMonth() + 1) + '-' + p2(dt.getDate());
+const hojeIso = () => isoLocal(new Date());
+const dataBR = iso => String(iso).split('-').reverse().join('/');
+const nomeRef = ref => { const [a, m] = ref.split('-').map(Number); return ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'][m - 1] + '/' + a; };
+function inicioQuadra(ref) {
+  const [a, m] = ref.split('-').map(Number);
+  return isoLocal(new Date(a, m - 1, Number(D.cfg.diaVencimento || 12) - DIAS_ANTECIPA_QUADRA));
+}
+function refDoPagamento(iso) {
+  const [a, m] = iso.split('-').map(Number);
+  const ref = k => { const dt = new Date(a, m - 1 + k, 1); return dt.getFullYear() + '-' + p2(dt.getMonth() + 1); };
+  if (iso >= inicioQuadra(ref(1))) return ref(1);
+  if (iso < inicioQuadra(ref(0))) return ref(-1);
+  return ref(0);
+}
 function desenharQuadra(d) {
   const q = d.quadra || { pago: false };
-  $('qdForm').style.display = q.pago ? 'none' : 'block';
-  if (!$('qdData').value) $('qdData').value = new Date().toISOString().slice(0, 10);
+  const cedo = !q.pago && hojeIso() < inicioQuadra(d.ref);
+  $('qdForm').style.display = q.pago || cedo ? 'none' : 'block';
+  if (cedo) {
+    const ant = refDoPagamento(hojeIso());
+    $('qdPago').innerHTML = `<div class="vazio" style="padding:6px 0 10px">⏳ A quadra de ${d.nomeMes} vence em ${d.vencimento} e só pode ser paga a partir de ${dataBR(inicioQuadra(d.ref))}.</div>
+      <button class="btn sec" onclick="carregar('${ant}')">Ir para a quadra de ${nomeRef(ant)}</button>`;
+    return;
+  }
+  if (!$('qdData').value) $('qdData').value = hojeIso();
   if (!$('qdValor').value) $('qdValor').value = d.cfg.valorQuadra;
   const saldo = d.recebido - (q.pago ? q.valor : 0);
   $('qdPago').innerHTML = q.pago ? `
@@ -667,9 +692,17 @@ function arquivoQuadra(inp) {
   img.src = url;
 }
 async function pagarQuadra() {
-  const d = await api('registrarPagamentoQuadra', { Ref: REF, PagoEm: $('qdData').value, Valor: $('qdValor').value, Obs: $('qdObs').value, arquivo: QD_ARQ }, REF);
+  const data = $('qdData').value || hojeIso();
+  let ref = REF;
+  if (data > hojeIso()) return toast('A data do pagamento ainda não chegou');
+  if (data < inicioQuadra(REF)) {
+    const certo = refDoPagamento(data);
+    if (!confirm(`Um pagamento de ${dataBR(data)} é da quadra de ${nomeRef(certo)}, não de ${D.nomeMes} (que vence em ${D.vencimento}).\n\nRegistrar na quadra de ${nomeRef(certo)}?`)) return;
+    ref = certo;
+  }
+  const d = await api('registrarPagamentoQuadra', { Ref: ref, PagoEm: data, Valor: $('qdValor').value, Obs: $('qdObs').value, arquivo: QD_ARQ }, ref);
   QD_ARQ = null; $('qdArq').value = ''; $('qdObs').value = ''; $('qdArqLbl').firstChild.textContent = '📎 Anexar comprovante (foto ou PDF) ';
-  render(d); toast('Pagamento da quadra registrado');
+  render(d); toast('Pagamento da quadra de ' + d.nomeMes + ' registrado');
 }
 async function desfazerQuadra() {
   const q = D.quadra;

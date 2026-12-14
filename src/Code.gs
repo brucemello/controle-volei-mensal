@@ -273,7 +273,9 @@ function getPainel(ref) {
     convites: ler_(ABAS.CONV).filter(x => String(x.Data) >= fmtData_(new Date(Date.now() - 14 * 864e5), 'yyyy-MM-dd'))
       .map(x => { delete x.Token; return x; }),
     lista: resumoLista_(proximoJogo_()),
-    quadra: pagamentoQuadra_(ref)
+    quadra: pagamentoQuadra_(ref),
+    quadraInicio: inicioPagamentoQuadra_(ref),
+    hoje: fmtData_(new Date(), 'yyyy-MM-dd')
   }));
 }
 
@@ -739,9 +741,39 @@ function pastaComprovantes_() {
   return pasta;
 }
 
+// Quantos dias antes do vencimento um pagamento da quadra já conta para aquele mês.
+// Ex.: vencimento dia 12 → a quadra de Jan/2027 só aceita pagamento a partir de 28/12/2026.
+const DIAS_ANTECIPA_QUADRA = 15;
+
+/** Primeiro dia (yyyy-MM-dd) em que um pagamento pode ser da quadra daquele mês. */
+function inicioPagamentoQuadra_(ref) {
+  const [a, m] = ref.split('-').map(Number);
+  return fmtData_(new Date(a, m - 1, getConfig().diaVencimento - DIAS_ANTECIPA_QUADRA), 'yyyy-MM-dd');
+}
+
+/** De qual mês é a quadra paga nesse dia (o mês cuja janela de pagamento contém a data). */
+function refDoPagamentoQuadra_(dataIso) {
+  const [a, m] = dataIso.split('-').map(Number);
+  const ref = k => fmtData_(new Date(a, m - 1 + k, 1), 'yyyy-MM');
+  if (dataIso >= inicioPagamentoQuadra_(ref(1))) return ref(1);
+  if (dataIso < inicioPagamentoQuadra_(ref(0))) return ref(-1);
+  return ref(0);
+}
+
+function dataBR_(iso) { return String(iso).split('-').reverse().join('/'); }
+
 /** Registra (ou corrige) o pagamento da quadra do mês, com comprovante opcional (foto/PDF em base64). */
 function registrarPagamentoQuadra(p, ref) {
   ref = (p && p.Ref) || ref || refAtual_();
+  const hoje = fmtData_(new Date(), 'yyyy-MM-dd');
+  const pagoEm = /^\d{4}-\d{2}-\d{2}$/.test(p.PagoEm || '') ? p.PagoEm : hoje;
+  if (pagoEm > hoje) throw new Error('A data do pagamento (' + dataBR_(pagoEm) + ') ainda não chegou.');
+  const inicio = inicioPagamentoQuadra_(ref);
+  if (pagoEm < inicio) {
+    throw new Error('A quadra de ' + nomeMes_(ref) + ' vence em ' + vencimentoTexto_(ref, getConfig()) +
+      ' e só aceita pagamento a partir de ' + dataBR_(inicio) + '. Um pagamento de ' + dataBR_(pagoEm) +
+      ' é da quadra de ' + nomeMes_(refDoPagamentoQuadra_(pagoEm)) + '.');
+  }
   const atual = ler_(ABAS.QUADRA).find(x => x.Ref === ref);
   let link = atual ? atual.Comprovante : '';
   if (p.arquivo && p.arquivo.base64) {
@@ -753,7 +785,7 @@ function registrarPagamentoQuadra(p, ref) {
   escreverLinha_(ABAS.QUADRA, {
     _linha: atual ? atual._linha : null, ID: atual ? atual.ID : novoId_(), Ref: ref,
     Valor: num_(p.Valor || getConfig().valorQuadra),
-    PagoEm: /^\d{4}-\d{2}-\d{2}$/.test(p.PagoEm || '') ? p.PagoEm : fmtData_(new Date(), 'yyyy-MM-dd'),
+    PagoEm: pagoEm,
     Comprovante: link, Obs: String(p.Obs || '').slice(0, 200)
   });
   return getPainel(ref);

@@ -57,6 +57,9 @@ jobs:
             r=$(curl -sL -m 30 "$u?q=%7B%22acao%22%3A%22ping%22%7D" | head -c 300)
             echo "$nome -> ${r//$DEPLOYMENT_ID/<id>}"
           done
+          u="https://script.google.com/macros/s/$DEPLOYMENT_ID/exec"
+          r=$(curl -sL -m 30 -H 'Content-Type: text/plain;charset=utf-8' --data '{"acao":"ping"}' "$u" | head -c 300)
+          echo "POST -> ${r//$DEPLOYMENT_ID/<id>}"
 
   pwa-build:
     runs-on: ubuntu-latest

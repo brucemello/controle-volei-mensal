@@ -88,6 +88,21 @@
     </div>
 
     <div class="card">
+      <h3>🏟️ Pagamento da quadra</h3>
+      <div id="qdPago"></div>
+      <div id="qdForm">
+        <div class="grid">
+          <div><label>Pago em</label><input id="qdData" type="date"></div>
+          <div><label>Valor (R$)</label><input id="qdValor" type="number" inputmode="decimal" step="0.01"></div>
+        </div>
+        <label class="btn sec" style="display:block;text-align:center;box-sizing:border-box" id="qdArqLbl">📎 Anexar comprovante (foto ou PDF)
+          <input type="file" id="qdArq" accept="image/*,application/pdf" style="display:none" onchange="arquivoQuadra(this)"></label>
+        <label>Observação</label><input id="qdObs" placeholder="Ex.: Pix Neon, ID E2085…">
+        <button class="btn pri" onclick="pagarQuadra()">Registrar pagamento</button>
+      </div>
+    </div>
+
+    <div class="card">
       <h3>Quem já pagou <small style="color:var(--mut);font-weight:400" id="contPagos"></small></h3>
       <small style="color:var(--mut)">Toque em ⏳ quando a pessoa pagar.</small>
       <div id="listaCob"></div>
@@ -276,6 +291,7 @@ function render(d) {
   $('kVenc').textContent = d.vencimento.slice(0, 5);
   const pct = Math.min(100, d.cfg.valorQuadra ? d.recebido / d.cfg.valorQuadra * 100 : 0);
   $('barra').style.width = pct + '%';
+  desenharQuadra(d);
   $('kRecebido').textContent = `Recebido ${brl(d.recebido)} de ${brl(d.cfg.valorQuadra)}` + (d.sobra > 0 ? ` · sobra p/ caixa ${brl(d.sobra)}` : '');
   $('msg').textContent = d.mensagemGrupo;
   $('btnGerar').textContent = d.gerada ? '🔄 Recalcular cobrança' : 'Gerar cobrança do mês';
@@ -572,6 +588,52 @@ function desenharListaDia() {
 async function toggleAvuLista(id, ref) { await api('alternarAvulsoPago', id, ref); abrirLista(LS_DATA); }
 function enviarLista() { abrirWa('https://wa.me/?text=' + encodeURIComponent(LS.mensagem)); }
 function copiarLista(o) { navigator.clipboard.writeText(o === 'link' ? LS.link : LS.mensagem).then(() => toast(o === 'link' ? 'Link copiado' : 'Mensagem copiada')); }
+
+// ---------- pagamento da quadra
+let QD_ARQ = null;
+function desenharQuadra(d) {
+  const q = d.quadra || { pago: false };
+  $('qdForm').style.display = q.pago ? 'none' : 'block';
+  if (!$('qdData').value) $('qdData').value = new Date().toISOString().slice(0, 10);
+  if (!$('qdValor').value) $('qdValor').value = d.cfg.valorQuadra;
+  const saldo = d.recebido - (q.pago ? q.valor : 0);
+  $('qdPago').innerHTML = q.pago ? `
+    <div class="row"><div class="n"><div style="color:var(--ok)">✅ Pago em ${String(q.pagoEm).split('-').reverse().join('/')}</div>
+      <small>${brl(q.valor)}${q.obs ? ' · ' + esc(q.obs) : ''}</small></div>
+      ${q.comprovante ? `<button class="pill pago" onclick="window.open('${q.comprovante}', '_blank')">📎 Comprovante</button>` : ''}</div>
+    <div class="row"><div class="n"><small>Recebido do grupo ${brl(d.recebido)} − quadra ${brl(q.valor)}</small><div>Saldo do mês: <b style="color:${saldo >= 0 ? 'var(--ok)' : 'var(--warn)'}">${brl(saldo)}</b></div></div></div>
+    <button class="btn sec" onclick="desfazerQuadra()">Corrigir / desfazer</button>`
+    : `<div class="vazio" style="padding:6px 0 10px">⏳ Pagamento da quadra de ${d.nomeMes} ainda não registrado.</div>`;
+}
+function arquivoQuadra(inp) {
+  const f = inp.files[0]; QD_ARQ = null; if (!f) return;
+  const fim = (b64, tipo) => { QD_ARQ = { base64: b64, tipo: tipo }; $('qdArqLbl').firstChild.textContent = '📎 ' + f.name + ' ✓ '; };
+  if (f.type === 'application/pdf') {
+    if (f.size > 4e6) return toast('PDF muito grande (máx. 4 MB)');
+    const r = new FileReader(); r.onload = () => fim(String(r.result).split(',')[1], 'application/pdf'); r.readAsDataURL(f); return;
+  }
+  // foto: reduz para no máx. 1600 px em JPEG (fica leve para enviar)
+  const img = new Image(), url = URL.createObjectURL(f);
+  img.onload = () => {
+    const k = Math.min(1, 1600 / Math.max(img.width, img.height));
+    const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+    fim(c.toDataURL('image/jpeg', 0.75).split(',')[1], 'image/jpeg');
+  };
+  img.onerror = () => toast('Não consegui ler a imagem');
+  img.src = url;
+}
+async function pagarQuadra() {
+  const d = await api('registrarPagamentoQuadra', { Ref: REF, PagoEm: $('qdData').value, Valor: $('qdValor').value, Obs: $('qdObs').value, arquivo: QD_ARQ }, REF);
+  QD_ARQ = null; $('qdArq').value = ''; $('qdObs').value = ''; $('qdArqLbl').firstChild.textContent = '📎 Anexar comprovante (foto ou PDF) ';
+  render(d); toast('Pagamento da quadra registrado');
+}
+async function desfazerQuadra() {
+  const q = D.quadra;
+  if (!confirm('Desfazer o registro? (o comprovante continua no Drive)')) return;
+  $('qdData').value = q.pagoEm; $('qdValor').value = q.valor; $('qdObs').value = q.obs || '';
+  render(await api('removerPagamentoQuadra', REF));
+}
 dicaImport();
 $('aNome').addEventListener('input', atualizarBtnLancar);
 $('btnAgenda1').style.display = temPicker ? 'block' : 'none';

@@ -6,7 +6,7 @@
  *   valor por fixo = (valor da quadra − total pago pelos avulsos no mês) ÷ nº de fixos ativos
  */
 
-const ABAS = { CONFIG: 'Config', JOG: 'Jogadores', AVU: 'Avulsos', COB: 'Cobrancas', CONV: 'Convites', PRES: 'Presencas' };
+const ABAS = { CONFIG: 'Config', JOG: 'Jogadores', AVU: 'Avulsos', COB: 'Cobrancas', CONV: 'Convites', PRES: 'Presencas', QUADRA: 'Quadra' };
 
 const CABECALHOS = {
   Config: ['Chave', 'Valor', 'Descrição'],
@@ -14,7 +14,8 @@ const CABECALHOS = {
   Avulsos: ['ID', 'Data', 'Ref', 'Nome', 'Telefone', 'Valor', 'Pago'],
   Cobrancas: ['ID', 'Ref', 'JogadorID', 'Nome', 'Telefone', 'Valor', 'Status', 'PagoEm'],
   Convites: ['ID', 'Token', 'JogadorID', 'Nome', 'Telefone', 'Data', 'Ref', 'Valor', 'Status', 'RespondidoEm', 'AvulsoID'],
-  Presencas: ['ID', 'Data', 'JogadorID', 'Nome', 'Tipo', 'Vai', 'Em', 'AvulsoID']
+  Presencas: ['ID', 'Data', 'JogadorID', 'Nome', 'Tipo', 'Vai', 'Em', 'AvulsoID'],
+  Quadra: ['ID', 'Ref', 'Valor', 'PagoEm', 'Comprovante', 'Obs']
 };
 
 const CONFIG_PADRAO = [
@@ -253,7 +254,8 @@ function getPainel(ref) {
     mensagemPendentes: montarMensagemPendentes_(ref),
     convites: ler_(ABAS.CONV).filter(x => String(x.Data) >= fmtData_(new Date(Date.now() - 14 * 864e5), 'yyyy-MM-dd'))
       .map(x => { delete x.Token; return x; }),
-    lista: resumoLista_(proximoJogo_())
+    lista: resumoLista_(proximoJogo_()),
+    quadra: pagamentoQuadra_(ref)
   }));
 }
 
@@ -476,6 +478,12 @@ function rotinaDiaria() {
     });
   }
 
+  // 1b) vencimento chegou e o pagamento da quadra não foi registrado
+  if (dia >= cfg.diaVencimento && (dia - cfg.diaVencimento) % 2 === 0 && !pagamentoQuadra_(ref).pago) {
+    MailApp.sendEmail({ to: email, subject: `🏟️ Quadra de ${nomeMes_(ref)}: pagamento não registrado`,
+      htmlBody: `<p>O vencimento da quadra (${brl_(cfg.valorQuadra)}) foi dia ${cfg.diaVencimento} e o pagamento ainda não está registrado no app.</p><p><a href="${urlApp}">Abrir o app e registrar</a></p>` });
+  }
+
   // 2) No vencimento e a cada 2 dias depois: lista quem ainda não pagou
   const atraso = dia - cfg.diaVencimento;
   if (atraso >= 0 && atraso % 2 === 0) {
@@ -693,4 +701,46 @@ function responderLista_(data, k, jogadorId, nome, vai) {
     out.eu = j.ID;
     return out;
   } finally { lock.releaseLock(); }
+}
+
+// ============================== PAGAMENTO DA QUADRA ==============================
+
+function pagamentoQuadra_(ref) {
+  const q = ler_(ABAS.QUADRA).find(x => x.Ref === ref);
+  return q ? { pago: true, valor: num_(q.Valor), pagoEm: q.PagoEm, comprovante: q.Comprovante, obs: q.Obs } : { pago: false };
+}
+
+function pastaComprovantes_() {
+  const props = PropertiesService.getScriptProperties();
+  const id = props.getProperty('PASTA_COMPROVANTES');
+  if (id) { try { return DriveApp.getFolderById(id); } catch (e) { } }
+  const pasta = DriveApp.createFolder('Vôlei – Comprovantes da quadra');
+  props.setProperty('PASTA_COMPROVANTES', pasta.getId());
+  return pasta;
+}
+
+/** Registra (ou corrige) o pagamento da quadra do mês, com comprovante opcional (foto/PDF em base64). */
+function registrarPagamentoQuadra(p, ref) {
+  ref = (p && p.Ref) || ref || refAtual_();
+  const atual = ler_(ABAS.QUADRA).find(x => x.Ref === ref);
+  let link = atual ? atual.Comprovante : '';
+  if (p.arquivo && p.arquivo.base64) {
+    const tipo = String(p.arquivo.tipo || 'image/jpeg');
+    const ext = tipo.indexOf('pdf') >= 0 ? 'pdf' : 'jpg';
+    const blob = Utilities.newBlob(Utilities.base64Decode(p.arquivo.base64), tipo, 'Quadra ' + nomeMes_(ref).replace('/', '-') + '.' + ext);
+    link = pastaComprovantes_().createFile(blob).getUrl();
+  }
+  escreverLinha_(ABAS.QUADRA, {
+    _linha: atual ? atual._linha : null, ID: atual ? atual.ID : novoId_(), Ref: ref,
+    Valor: num_(p.Valor || getConfig().valorQuadra),
+    PagoEm: /^\d{4}-\d{2}-\d{2}$/.test(p.PagoEm || '') ? p.PagoEm : fmtData_(new Date(), 'yyyy-MM-dd'),
+    Comprovante: link, Obs: String(p.Obs || '').slice(0, 200)
+  });
+  return getPainel(ref);
+}
+
+function removerPagamentoQuadra(ref) {
+  const q = ler_(ABAS.QUADRA).find(x => x.Ref === ref);
+  if (q) apagarLinha_(ABAS.QUADRA, q.ID);
+  return getPainel(ref);
 }

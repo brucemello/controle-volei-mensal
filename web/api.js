@@ -16,8 +16,11 @@
   let logando = false;
 
   async function post(body) {
-    // GET com a requisição na URL: o mesmo caminho do teste ?ping (o POST falhava no Safari)
-    const r = await fetch(apiUrl() + '?q=' + encodeURIComponent(JSON.stringify(body)), { redirect: 'follow' });
+    // pedidos pequenos: GET (?q=); grandes (comprovante): POST com texto puro (sem preflight)
+    const txt = JSON.stringify(body);
+    const r = txt.length > 1500
+      ? await fetch(apiUrl(), { method: 'POST', body: txt, redirect: 'follow' })
+      : await fetch(apiUrl() + '?q=' + encodeURIComponent(txt), { redirect: 'follow' });
     if (!r.ok) throw new Error('Servidor respondeu ' + r.status);
     return r.json();
   }

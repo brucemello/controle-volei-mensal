@@ -211,12 +211,24 @@ function salvarConfig(novo) {
   return getConfig();
 }
 
-/** Mês de referência "aberto": até o dia do vencimento é o mês atual, depois passa para o próximo. */
+/*
+ * REGRA (pós-pago): a quadra de um mês é paga no dia do vencimento do MÊS SEGUINTE.
+ *   Novembro vence 12/12 · Dezembro vence 12/01 · ...
+ * Os avulsos contam no mês em que jogaram.
+ */
+
+/** Mês "aberto" (a próxima mensalidade a vencer): até o dia 12 é o mês anterior, depois o mês atual. */
 function refAtual_() {
   const cfg = getConfig();
   const hoje = new Date();
-  const d = new Date(hoje.getFullYear(), hoje.getMonth() + (hoje.getDate() > cfg.diaVencimento ? 1 : 0), 1);
+  const d = new Date(hoje.getFullYear(), hoje.getMonth() - (hoje.getDate() <= cfg.diaVencimento ? 1 : 0), 1);
   return fmtData_(d, 'yyyy-MM');
+}
+
+/** Data de vencimento da mensalidade/quadra do mês (dia X do mês seguinte). */
+function vencimentoData_(ref, cfg) {
+  const [a, m] = ref.split('-').map(Number);
+  return new Date(a, m, (cfg || getConfig()).diaVencimento); // m (1-12) como índice = mês seguinte
 }
 
 function nomeMes_(ref) {
@@ -226,8 +238,7 @@ function nomeMes_(ref) {
 }
 
 function vencimentoTexto_(ref, cfg) {
-  const [a, m] = ref.split('-');
-  return String(cfg.diaVencimento).padStart(2, '0') + '/' + m + '/' + a;
+  return fmtData_(vencimentoData_(ref, cfg), 'dd/MM/yyyy');
 }
 
 // ============================== CÁLCULO ==============================
@@ -469,7 +480,8 @@ function rotinaDiaria() {
   const cfg = getConfig();
   const hoje = new Date();
   const dia = hoje.getDate();
-  const ref = fmtData_(hoje, 'yyyy-MM');
+  // mês cuja mensalidade vence neste mês (pós-pago): o mês anterior
+  const ref = fmtData_(new Date(hoje.getFullYear(), hoje.getMonth() - 1, 1), 'yyyy-MM');
   const email = cfg.emailLembrete || Session.getEffectiveUser().getEmail();
   const urlApp = URL_PWA;
 
@@ -529,12 +541,9 @@ function rotinaDiaria() {
 
 const URL_CONFIRMAR = URL_PWA + 'confirmar.html?c=';
 
-/** Mês de cobrança de um jogo: depois do dia do vencimento entra no mês seguinte. */
+/** Mês de cobrança de um jogo: o próprio mês do jogo. */
 function refDaData_(dataIso) {
-  const cfg = getConfig();
-  const [a, m, d] = String(dataIso).split('-').map(Number);
-  const dt = new Date(a, m - 1 + (d > cfg.diaVencimento ? 1 : 0), 1);
-  return fmtData_(dt, 'yyyy-MM');
+  return String(dataIso).slice(0, 7);
 }
 
 /** Cria o convite e devolve o link de confirmação (vai no texto do WhatsApp). */
@@ -742,22 +751,21 @@ function pastaComprovantes_() {
 }
 
 // Quantos dias antes do vencimento um pagamento da quadra já conta para aquele mês.
-// Ex.: vencimento dia 12 → a quadra de Jan/2027 só aceita pagamento a partir de 28/12/2026.
+// Ex.: Dezembro vence 12/01 → a quadra de Dez/2026 só aceita pagamento a partir de 28/12/2026.
 const DIAS_ANTECIPA_QUADRA = 15;
 
 /** Primeiro dia (yyyy-MM-dd) em que um pagamento pode ser da quadra daquele mês. */
 function inicioPagamentoQuadra_(ref) {
   const [a, m] = ref.split('-').map(Number);
-  return fmtData_(new Date(a, m - 1, getConfig().diaVencimento - DIAS_ANTECIPA_QUADRA), 'yyyy-MM-dd');
+  return fmtData_(new Date(a, m, getConfig().diaVencimento - DIAS_ANTECIPA_QUADRA), 'yyyy-MM-dd');
 }
 
 /** De qual mês é a quadra paga nesse dia (o mês cuja janela de pagamento contém a data). */
 function refDoPagamentoQuadra_(dataIso) {
   const [a, m] = dataIso.split('-').map(Number);
   const ref = k => fmtData_(new Date(a, m - 1 + k, 1), 'yyyy-MM');
-  if (dataIso >= inicioPagamentoQuadra_(ref(1))) return ref(1);
-  if (dataIso < inicioPagamentoQuadra_(ref(0))) return ref(-1);
-  return ref(0);
+  for (let k = 1; k >= -2; k--) if (dataIso >= inicioPagamentoQuadra_(ref(k))) return ref(k);
+  return ref(-3);
 }
 
 function dataBR_(iso) { return String(iso).split('-').reverse().join('/'); }
@@ -796,4 +804,32 @@ function removerPagamentoQuadra(ref) {
   const q = ler_(ABAS.QUADRA).find(x => x.Ref === ref);
   if (q) apagarLinha_(ABAS.QUADRA, q.ID);
   return getPainel(ref);
+}
+
+// ============================== MIGRAÇÃO: regra pós-pago (dez/2026) ==============================
+/** Uma vez só: avulsos/convites passam a contar no mês do jogo; pagamentos da quadra no mês certo. */
+function migrarPosPago_() {
+  const props = PropertiesService.getScriptProperties();
+  if (props.getProperty('REGRA_POS_PAGO')) return;
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    if (props.getProperty('REGRA_POS_PAGO')) return;
+    const afetados = new Set();
+    ler_(ABAS.AVU).forEach(a => {
+      const novo = /^\d{4}-\d{2}-\d{2}$/.test(String(a.Data)) ? String(a.Data).slice(0, 7) : a.Ref;
+      if (novo !== a.Ref) { afetados.add(a.Ref); afetados.add(novo); a.Ref = novo; escreverLinha_(ABAS.AVU, a); }
+    });
+    ler_(ABAS.CONV).forEach(c => {
+      const novo = /^\d{4}-\d{2}-\d{2}$/.test(String(c.Data)) ? String(c.Data).slice(0, 7) : c.Ref;
+      if (novo !== c.Ref) { c.Ref = novo; escreverLinha_(ABAS.CONV, c); }
+    });
+    ler_(ABAS.QUADRA).forEach(q => {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(String(q.PagoEm))) return;
+      const novo = refDoPagamentoQuadra_(q.PagoEm);
+      if (novo !== q.Ref && !ler_(ABAS.QUADRA).some(x => x.Ref === novo)) { q.Ref = novo; escreverLinha_(ABAS.QUADRA, q); }
+    });
+    const comCob = new Set(ler_(ABAS.COB).map(x => x.Ref));
+    afetados.forEach(r => { if (r && comCob.has(r)) gerarCobranca(r); });
+    props.setProperty('REGRA_POS_PAGO', fmtData_(new Date(), 'yyyy-MM-dd HH:mm'));
+  } finally { lock.releaseLock(); }
 }

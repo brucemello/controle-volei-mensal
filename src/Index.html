@@ -641,16 +641,16 @@ const isoLocal = dt => dt.getFullYear() + '-' + p2(dt.getMonth() + 1) + '-' + p2
 const hojeIso = () => isoLocal(new Date());
 const dataBR = iso => String(iso).split('-').reverse().join('/');
 const nomeRef = ref => { const [a, m] = ref.split('-').map(Number); return ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'][m - 1] + '/' + a; };
+// Pós-pago: a quadra do mês M vence no dia X do mês M+1; aceita pagamento a partir de 15 dias antes.
 function inicioQuadra(ref) {
   const [a, m] = ref.split('-').map(Number);
-  return isoLocal(new Date(a, m - 1, Number(D.cfg.diaVencimento || 12) - DIAS_ANTECIPA_QUADRA));
+  return isoLocal(new Date(a, m, Number(D.cfg.diaVencimento || 12) - DIAS_ANTECIPA_QUADRA));
 }
 function refDoPagamento(iso) {
   const [a, m] = iso.split('-').map(Number);
   const ref = k => { const dt = new Date(a, m - 1 + k, 1); return dt.getFullYear() + '-' + p2(dt.getMonth() + 1); };
-  if (iso >= inicioQuadra(ref(1))) return ref(1);
-  if (iso < inicioQuadra(ref(0))) return ref(-1);
-  return ref(0);
+  for (let k = 1; k >= -2; k--) if (iso >= inicioQuadra(ref(k))) return ref(k);
+  return ref(-3);
 }
 function desenharQuadra(d) {
   const q = d.quadra || { pago: false };

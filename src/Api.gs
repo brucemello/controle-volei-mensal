@@ -31,6 +31,7 @@ function rotear_(req) {
   if (req.acao === 'responderConvite') return responderConvite_(req.token, req.vai === true);
   if (req.acao === 'verLista') return verLista_(req.d, req.k);
   if (req.acao === 'responderLista') return responderLista_(req.d, req.k, req.id, req.nome, req.vai === true);
+  migrarPosPago_(); // roda uma vez só (regra: mês X vence no dia 12 do mês seguinte)
   const ACOES_ = {
     getPainel: getPainel, getLista: getLista, registrarPagamentoQuadra: registrarPagamentoQuadra, removerPagamentoQuadra: removerPagamentoQuadra, salvarJogador: salvarJogador, salvarJogadores: salvarJogadores, removerJogador: removerJogador,
     lancarAvulso: lancarAvulso, lancarAvulsos: lancarAvulsos, criarConvite: criarConvite, removerConvite: removerConvite, alternarAvulsoPago: alternarAvulsoPago, removerAvulso: removerAvulso,

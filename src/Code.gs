@@ -637,6 +637,7 @@ function mensagemLista_(data, r) {
     `🏐 *${cfg.nomeGrupo || 'Vôlei'} ${dataCurta_(data)}*`,
     `⏰ ${cfg.horario}`,
     `📍 ${cfg.local}`,
+    `💰 Avulso: ${brl_(cfg.valorAvulsoPadrao)}` + (cfg.chavePix ? ` · PIX ${cfg.chavePix}` : ''),
     '',
     'Quem vai? Responde aqui 👇',
     linkLista_(data),
